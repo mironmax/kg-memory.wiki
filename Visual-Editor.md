@@ -18,7 +18,7 @@ Browser (localhost:3000)
     └── D3.js force-directed graph rendering
 ```
 
-The visual editor is a proxy — it doesn't store data itself. All reads and writes go through the MCP server.
+The visual editor is a proxy — it doesn't store data itself. All reads and writes go through the MCP server (with `reload=true` to always show latest disk data).
 
 ## Setup
 
@@ -26,21 +26,27 @@ The visual editor is a proxy — it doesn't store data itself. All reads and wri
 # 1. Start MCP server (if not running)
 kg-memory start
 
-# 2. Start visual editor
-cd memory-plugin/visual-editor
-./start.sh
+# 2. Start visual editor (recommended)
+kg-visual start
+
 # OR manually:
-cd backend
+cd knowledge-graph/visual-editor/backend
 ../venv/bin/python server.py
 ```
 
-Opens at `http://localhost:3000` (or 3001/3002 if port taken).
+### Management Commands
 
-The start script:
-- Checks MCP server is running
-- Creates venv and installs deps if needed
-- Checks port availability
-- Launches the FastAPI server
+After running `install_command.sh`, the `kg-visual` command is available:
+
+```bash
+kg-visual start     # Start the visual editor (detached)
+kg-visual stop      # Stop the visual editor
+kg-visual restart   # Stop + start
+kg-visual status    # Check if running
+kg-visual logs      # tail -f /tmp/visual_editor.log
+```
+
+Opens at `http://localhost:3000`.
 
 ## Features
 
@@ -79,7 +85,7 @@ The `/api/projects` endpoint discovers Claude Code projects by:
 1. Scanning `~/.claude/projects/` directories
 2. Decoding project paths from `.cwd` field in session files (reliable method)
 3. Falling back to directory name decoding (ambiguous for paths with hyphens)
-4. Loading graph stats (node/edge counts) from each project's `.claude/knowledge/graph.json`
+4. Loading graph stats from centralized storage at `~/.knowledge-graph/projects/<slug>/graph.json`
 
 Projects are sorted by last used (most recent first) and show node/edge counts in the dropdown.
 
@@ -112,7 +118,7 @@ kg-memory start
 
 **Graph not loading**
 - Check browser console (F12) for errors
-- Verify MCP server returns data: `curl http://127.0.0.1:8765/api/graph/read`
+- Verify MCP server returns data: `curl http://127.0.0.1:8765/api/graph/read?reload=true`
 - Check you're on the right level (user vs project)
 
 **Empty graph**

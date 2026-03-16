@@ -1,12 +1,12 @@
-# Memory Plugin for Claude Code
+# Knowledge Graph Plugin for Claude Code
 
-A persistent memory system for Claude Code that lets the AI remember things between sessions.
+A persistent knowledge graph for Claude Code that lets the AI remember things between sessions.
 
 ## What It Does
 
-Runs a local MCP server (Python/FastAPI on port 8765) that stores a knowledge graph as JSON files. Claude Code connects to it and can read/write nodes and edges representing insights, patterns, and relationships discovered during work. Two storage levels: **user** (cross-project wisdom) and **project** (codebase-specific knowledge).
+Runs a local MCP server (Python/FastAPI on port 8765) that stores a knowledge graph as JSON files in centralized storage at `~/.knowledge-graph/`. Claude Code connects to it and can read/write nodes and edges representing insights, patterns, and relationships discovered during work. Two storage levels: **user** (cross-project wisdom) and **project** (codebase-specific knowledge).
 
-**Key mechanics:** In-memory graph with periodic disk sync (30s). Auto-compaction archives low-value nodes when the graph exceeds ~5000 tokens. Archived nodes leave "memory traces" (edges remain visible) and can be recalled. Multi-session aware — parallel Claude Code instances share the same server.
+**Key mechanics:** In-memory graph with write-through persistence (every mutation saves immediately to disk). Auto-compaction archives low-value nodes when the graph exceeds ~10000 tokens. Archived nodes leave "memory traces" (edges remain visible) and can be recalled. Multi-session aware — parallel Claude Code instances share the same server.
 
 **Includes:** A D3.js visual editor for browsing/editing the graph, "scout" and "extract" skills for mining chat history and mapping codebases, and a `CLAUDE.md` template that instructs Claude to auto-load the graph each session.
 
@@ -37,4 +37,4 @@ The value depends on how well the LLM captures useful knowledge vs. noise — th
 
 ## Version
 
-Current: **0.6.0** (server) / **0.5.13** (plugin manifest)
+Current: **0.7.0**

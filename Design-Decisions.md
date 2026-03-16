@@ -19,7 +19,7 @@ Previous iterations used Neo4j (graph DB) and Qdrant (vector DB). They were aban
 - LLM-native — Claude reads JSON fluently, no transformation needed
 - Portable — copy the file to backup or share
 
-**Trade-off accepted:** No transactions, no concurrent write safety beyond file locking. Mitigated by in-memory store with periodic atomic writes (temp file + fsync + rename).
+**Trade-off accepted:** No transactions, no concurrent write safety beyond file locking. Mitigated by in-memory store with write-through persistence (every mutation saves immediately) (temp file + fsync + rename).
 
 ## Why Compress on Entry, Not Retrieval
 
@@ -30,7 +30,7 @@ The previous iteration had sophisticated retrieval: inverted indexes, TF-IDF sco
 **Current approach:**
 - The LLM compresses knowledge at capture time — it's best at distillation during creation, not during search
 - Store only what truly matters (curated by AI)
-- Load the entire active graph into context every session (~5000 tokens)
+- Load the entire active graph into context every session (~3000 tokens)
 - No query language, no retrieval algorithms — just `kg_read()` → full context
 
 **Why this scales:** Auto-compaction keeps the active graph under the token limit. Archived nodes stay on disk with memory traces (edges) pointing to them. When needed, `kg_recall()` brings them back.
@@ -98,9 +98,9 @@ Nodes are scored for archival using: `recency_percentile × connectedness_percen
 - Product penalizes weakness in any dimension (a node with 0 edges scores 0 regardless of recency)
 - Weighted sum would allow a very recent but isolated node to survive — that's usually not desirable
 
-## Why 7-Day Grace Period
+## Why 3-Day Grace Period
 
-Newly created or updated nodes are protected from archival for 7 days. This prevents the "capture then immediately archive" problem where compaction runs right after a batch of new nodes.
+Newly created or updated nodes are protected from archival for 3 days. This prevents the "capture then immediately archive" problem where compaction runs right after a batch of new nodes.
 
 The grace period gives knowledge time to accumulate connections (edges) that will protect it longer-term.
 
@@ -111,6 +111,6 @@ The first iteration used Gemini embeddings (3072-dimensional vectors) for semant
 1. **Cost per write** — External API call for every memory operation
 2. **Latency** — Network round-trip for embedding generation
 3. **Marginal value** — Semantic similarity doesn't reliably surface "important" knowledge. A node about Docker networking and a node about container orchestration are semantically similar, but that doesn't mean both are relevant to the current task.
-4. **The active graph is small** — At 5000 tokens, Claude can scan the entire thing in milliseconds. No retrieval algorithm needed.
+4. **The active graph is small** — At 3000 tokens, Claude can scan the entire thing in milliseconds. No retrieval algorithm needed.
 
 For larger graphs (10k+ tokens), embeddings might become valuable again. But at current scale, direct loading beats semantic search.

@@ -2,13 +2,17 @@
 
 ## File Locations
 
+All data is stored centrally in `~/.knowledge-graph/` (git-tracked by default):
+
 | Data | Path | Scope |
 |------|------|-------|
-| User graph | `~/.claude/knowledge/user.json` | Global, all projects |
-| Project graph | `<project>/.claude/knowledge/graph.json` | Per-project |
-| Sessions | `~/.claude/knowledge/sessions.json` | Active session tracking |
+| User graph | `~/.knowledge-graph/user.json` | Global, all projects |
+| Project graphs | `~/.knowledge-graph/projects/<slug>/graph.json` | Per-project |
+| Sessions | `~/.knowledge-graph/sessions.json` | Active session tracking |
 | Server logs | `/tmp/mcp_server.log` | Ephemeral |
 | Server PID | `...server/.mcp_server.pid` | Runtime |
+
+The `<slug>` is derived from the project directory name (last path component). For example, `/home/user/DevProj/my-app` → `my-app`.
 
 ## Graph File Format
 
@@ -49,6 +53,10 @@ Both user and project graphs use the same JSON structure:
 - `_meta.versions` tracks change history for sync
 - `_meta.progress` stores persistent task state (scout, extract)
 
+## Write-Through Persistence
+
+Every mutation (`kg_put_node`, `kg_put_edge`, `kg_delete_*`, `kg_recall`) saves to disk immediately via atomic write. No data loss on crash or unexpected termination.
+
 ## Atomic Writes
 
 All saves use atomic writes to prevent corruption:
@@ -77,38 +85,60 @@ Choose the appropriate backup based on when the issue occurred:
 
 ```bash
 # Recent (last few hours)
-cp ~/.claude/knowledge/user.json.bak.1 ~/.claude/knowledge/user.json
+cp ~/.knowledge-graph/user.json.bak.1 ~/.knowledge-graph/user.json
 
 # Yesterday
-cp ~/.claude/knowledge/user.json.bak.daily.1 ~/.claude/knowledge/user.json
+cp ~/.knowledge-graph/user.json.bak.daily.1 ~/.knowledge-graph/user.json
 
 # Last week
-cp ~/.claude/knowledge/user.json.bak.weekly.2 ~/.claude/knowledge/user.json
+cp ~/.knowledge-graph/user.json.bak.weekly.2 ~/.knowledge-graph/user.json
 
 # Same for project graphs
-cp <project>/.claude/knowledge/graph.json.bak.1 <project>/.claude/knowledge/graph.json
+cp ~/.knowledge-graph/projects/<slug>/graph.json.bak.1 ~/.knowledge-graph/projects/<slug>/graph.json
 ```
 
 After restoring, restart the MCP server (or start a new Claude Code session) to reload from disk.
 
-## Git and Sharing
+### Data Recovery from Session History
 
-Each project's `.claude/knowledge/` directory gets an auto-generated `.gitignore`:
+If graph files are lost entirely, you can reconstruct them from Claude Code session transcripts:
 
-**Default behavior (private):**
-- `graph.json` is gitignored — knowledge stays local
-- Backup files (`.bak.*`) are always ignored
+```bash
+# Dry run (preview what would be recovered)
+cd <plugin-dir>/server
+./venv/bin/python tools/replay_sessions.py
 
-**To share with team:**
-1. Edit `.claude/knowledge/.gitignore` — comment out the `graph.json` line
-2. Review `graph.json` for sensitive data (API keys, internal URLs, personal notes)
-3. Commit the graph file
-4. Team members will get the shared graph on pull
+# Apply recovery
+./venv/bin/python tools/replay_sessions.py --apply
+```
 
-**Caveats of sharing:**
-- Last-write-wins — merge conflicts in JSON are messy
-- Personal observations (user-level) stay private regardless
-- No authentication — anyone with file access can read the graph
+This scans `~/.claude/projects/` JSONL session files for `kg_put_node` and `kg_put_edge` calls and reconstructs the graph data.
+
+### Legacy Data Migration
+
+If you're upgrading from a version that stored data in `.claude/knowledge/`:
+
+```bash
+cd <plugin-dir>/server
+./venv/bin/python tools/migrate_storage.py        # Dry run
+./venv/bin/python tools/migrate_storage.py --apply # Apply migration
+```
+
+Migration runs automatically on first server start if centralized storage is empty but legacy data exists.
+
+## Git Tracking
+
+The `~/.knowledge-graph/` directory is initialized as a git repository. The server auto-commits changes on stop (throttled to once per 10 minutes).
+
+```bash
+# Manual commit
+kg-memory commit
+
+# View history
+cd ~/.knowledge-graph && git log --oneline
+```
+
+This provides version history for all graph data across all projects.
 
 ## Manual Editing
 
@@ -119,9 +149,7 @@ Graph files are plain JSON — you can edit them with any text editor. This is i
 - Edit a gist or notes: modify the text directly
 - Unarchive: delete the `_archived` key from a node
 
-**Don't edit while server is running** — the in-memory store won't see your changes until restart, and the next periodic save will overwrite your edits.
-
-Workflow: stop server → edit file → start server.
+**Note:** With write-through persistence, the server saves on every mutation. If you edit files while the server is running, use the visual editor or restart the server after manual edits to reload from disk.
 
 ## Data Size
 
@@ -130,4 +158,4 @@ Typical graph sizes:
 - Medium project: 20-50 nodes, 30-80 edges, ~10-30 KB on disk
 - Active user graph after months: 30-100 nodes, ~15-50 KB on disk
 
-The 5000-token compaction limit keeps the active graph small. Archived nodes stay on disk but don't count toward the limit.
+The 3000-token compaction limit keeps the active graph small. Archived nodes stay on disk but don't count toward the limit.

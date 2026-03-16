@@ -24,24 +24,28 @@
     ┌──────────────────────┐
     │ MultiProjectGraphStore│
     │  - In-memory graphs  │
-    │  - Auto-save (30s)   │
+    │  - Write-through     │
     │  - Auto-compact      │
     └──────────┬───────────┘
                │
         ┌──────┴──────┐
         ▼             ▼
-   user.json     graph.json
-   (global)      (per-project)
+~/.knowledge-graph/
+├── user.json          (global)
+├── sessions.json
+└── projects/
+    ├── my-app/graph.json
+    └── other/graph.json
 ```
 
 ## Two-Level Model
 
-Knowledge is split into two levels with different storage locations:
+Knowledge is split into two levels, all stored centrally:
 
 | Level | What Goes Here | Storage Location |
 |-------|---------------|-----------------|
-| **user** | Cross-project wisdom: preferences, meta-learnings, architectural principles, personal patterns | `~/.claude/knowledge/user.json` |
-| **project** | Codebase-specific: architecture decisions, dependencies, debugging discoveries, conventions | `<project>/.claude/knowledge/graph.json` |
+| **user** | Cross-project wisdom: preferences, meta-learnings, architectural principles, personal patterns | `~/.knowledge-graph/user.json` |
+| **project** | Codebase-specific: architecture decisions, dependencies, debugging discoveries, conventions | `~/.knowledge-graph/projects/<slug>/graph.json` |
 
 The user graph is a singleton — one file, always loaded. Project graphs are loaded on demand when a session registers with a `project_path`.
 
@@ -73,16 +77,17 @@ Edges can reference node IDs or file paths directly — you don't need a node fo
 
 ## Data Flow
 
-1. **Session starts** → Claude calls `kg_read()` which returns the full active graph (both levels)
+1. **Session starts** → Claude calls `kg_register_session()` then `kg_read()` which returns the full active graph (both levels)
 2. **During work** → Claude calls `kg_put_node`/`kg_put_edge` to capture insights
-3. **Every 30 seconds** → Background thread saves dirty graphs to disk (atomic write: temp file + rename)
-4. **Multi-session** → Other sessions call `kg_sync(session_id)` to get changes since their start time
+3. **Write-through** → Every mutation saves to disk immediately (atomic write: temp file + rename)
+4. **Background maintenance** → Periodic thread (30s) runs compaction and orphan pruning
+5. **Multi-session** → Other sessions call `kg_sync(session_id)` to get changes since their start time
 
-All operations go through the shared in-memory store. Disk is only for persistence — reads are always from memory.
+All operations go through the shared in-memory store. Write-through ensures disk is always up-to-date.
 
 ## Auto-Compaction
 
-When a graph exceeds 5000 tokens (estimated), the system archives low-value nodes:
+When a graph exceeds 3000 tokens (estimated), the system archives low-value nodes:
 
 1. **Score each node** using three percentile-ranked signals:
    - **Recency** — When was it last updated?
@@ -90,13 +95,13 @@ When a graph exceeds 5000 tokens (estimated), the system archives low-value node
    - **Richness** — How much content (gist + notes length)?
 2. **Final score** = recency × connectedness × richness (all percentiles, so 0.0–1.0)
 3. **Archive lowest-scoring nodes** until graph is under 90% of the token limit
-4. **Grace period** — Nodes updated in the last 7 days are never archived
+4. **Grace period** — Nodes updated in the last 3 days are never archived
 
 Archived nodes get `_archived: true`. Their edges remain visible as **memory traces** — hints that related knowledge exists. Use `kg_recall(level, id)` to bring them back.
 
 ## Orphan Cleanup
 
-Archived nodes with no edges to active nodes are marked as orphaned (`_orphaned_ts`). After 7 days of being orphaned (configurable via `KG_ORPHAN_GRACE_DAYS`), they're permanently deleted along with their edges.
+Archived nodes with no edges to active nodes are marked as orphaned (`_orphaned_ts`). After 30 days of being orphaned (configurable via `KG_ORPHAN_GRACE_DAYS`), they're permanently deleted along with their edges.
 
 If an orphaned node gets reconnected (an active node links to it), the orphan timestamp is cleared.
 

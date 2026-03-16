@@ -4,30 +4,30 @@ All tools are exposed via MCP and called by Claude Code automatically. You don't
 
 ## Session Lifecycle Tools
 
-### `kg_read()`
+### `kg_register_session(cwd?)`
 
-Loads the full active graph (both user and project levels). Returns all non-archived nodes and all edges.
-
-**Parameters:** None required. Optional `session_id` to scope project graph.
-
-**Returns:** JSON with user and project sections, each containing nodes and edges.
-
-**When it's called:** Start of every session, automatically via CLAUDE.md hook.
-
----
-
-### `kg_register_session(project_path?)`
-
-Registers a session for sync tracking. Returns a `session_id` and `start_ts` used by other tools.
+Registers a session for sync tracking. Returns a `session_id` and `start_ts` used by other tools. **Call this first** at session start.
 
 **Parameters:**
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
-| `project_path` | string | No | Path to project (auto-resolved to absolute) |
+| `cwd` | string | No | Project root directory path |
 
 **Returns:** `{"session_id": "abc12345", "start_ts": 1706000000.0}`
 
-**When it's called:** Start of every session, right after `kg_read()`.
+**When it's called:** Start of every session, before `kg_read()`.
+
+---
+
+### `kg_read(session_id?)`
+
+Loads the full active graph (both user and project levels). Returns all non-archived nodes and all edges, plus health stats.
+
+**Parameters:** Optional `session_id` to scope project graph.
+
+**Returns:** JSON with user and project sections, each containing nodes and edges. Includes `HEALTH: X nodes, Y edges, Z orphans (A%), avg B edges/node`.
+
+**When it's called:** Start of every session, right after `kg_register_session()`.
 
 ---
 
@@ -43,6 +43,23 @@ Gets changes made by other sessions since this session started. Returns diff of 
 **Returns:** Diff with user and project sections showing changed nodes/edges.
 
 **When to use:** Before important decisions, after spawning subagents, periodically in long sessions (~30 min).
+
+---
+
+### `kg_search(query, level?, session_id?)`
+
+Full-text search across node IDs, gists, notes, and touches. Searches both active and archived nodes.
+
+**Parameters:**
+| Param | Type | Required | Description |
+|-------|------|----------|-------------|
+| `query` | string | Yes | Search term (case-insensitive substring match) |
+| `level` | string | No | `"user"` or `"project"` — omit to search both |
+| `session_id` | string | No | Required for project-level search |
+
+**Returns:** Matching nodes with their full content.
+
+**When to use:** Finding specific knowledge without loading the entire graph, locating archived nodes for recall.
 
 ---
 
@@ -79,7 +96,7 @@ Health check. No parameters. Returns server version and active session count.
 
 ### `kg_put_node(level, id, gist, notes?, touches?, session_id?)`
 
-Creates or updates a node. If the node exists, fields are overwritten. If the node was archived, it's automatically unarchived.
+Creates or updates a node. If the node exists, fields are overwritten. If the node was archived, it's automatically unarchived. Saves to disk immediately (write-through).
 
 **Parameters:**
 | Param | Type | Required | Description |
@@ -91,7 +108,7 @@ Creates or updates a node. If the node exists, fields are overwritten. If the no
 | `touches` | string[] | No | Related files or artifacts |
 | `session_id` | string | No | For project-level ops and sync tracking |
 
-**Side effects:** Triggers auto-compaction check. Broadcasts change to WebSocket clients.
+**Side effects:** Triggers auto-compaction check. Broadcasts change to WebSocket clients. Returns tip to connect with `kg_put_edge` if node has 0 edges.
 
 **Example:**
 ```
@@ -151,7 +168,7 @@ Deletes a specific edge. All three identifiers (from, to, rel) must match exactl
 
 ### `kg_recall(level, id, session_id?)`
 
-Unarchives a previously archived node. Clears `_archived` and `_orphaned_ts` flags. Bumps the version timestamp, which protects the node from immediate re-archival (7-day grace).
+Unarchives a previously archived node. Clears `_archived` and `_orphaned_ts` flags. Bumps the version timestamp, which protects the node from immediate re-archival (grace period).
 
 **Errors:** Returns error if node doesn't exist or isn't archived.
 
