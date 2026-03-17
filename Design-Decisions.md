@@ -104,6 +104,16 @@ Newly created or updated nodes are protected from archival for 3 days. This prev
 
 The grace period gives knowledge time to accumulate connections (edges) that will protect it longer-term.
 
+## Why Disable Built-in Auto-Memory and Avoid Project CLAUDE.md Files
+
+Claude Code has two built-in memory mechanisms that interact poorly with the knowledge graph:
+
+**Built-in auto-memory** (`~/.claude/projects/*/memory/`) — runs in parallel, captures its own entries. The result is two competing memory systems with no coordination. Nodes appear in both, instructions can contradict, and every session loads context from both sources. Disabling auto-memory makes the knowledge graph the single, intentional source of truth.
+
+**Project-level CLAUDE.md files** — Claude Code loads all CLAUDE.md files it finds (global + per-project). Each one adds to the instruction set. When multiple files exist, instructions tend to contradict or duplicate. The knowledge graph is designed to carry project-specific knowledge (architecture decisions, patterns, non-obvious constraints) precisely so project-level config files aren't needed. One global `~/.claude/CLAUDE.md` containing the KG template is the recommended setup.
+
+The design goal: one memory system, one instruction source. Everything else is noise.
+
 ## Why No Embeddings
 
 The first iteration used Gemini embeddings (3072-dimensional vectors) for semantic retrieval. Abandoned because:

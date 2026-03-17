@@ -37,4 +37,4 @@ The value depends on how well the LLM captures useful knowledge vs. noise — th
 
 ## Version
 
-Current: **0.7.0**
+Current: **0.7.2**

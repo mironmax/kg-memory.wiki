@@ -9,12 +9,14 @@
 # 2. Install the plugin
 /plugin install knowledge-graph@maxim-plugins
 
-# 3. Add CLAUDE.md instructions (critical step — see below)
+# 3. Set up CLAUDE.md (critical — see below)
 
-# 4. Install global command (optional but recommended)
+# 4. Disable built-in auto-memory (see below)
+
+# 5. Install global command (optional but recommended)
 bash ~/.claude/plugins/knowledge-graph/install_command.sh
 
-# 5. Restart Claude Code
+# 6. Restart Claude Code
 ```
 
 ## The CLAUDE.md Template (Don't Skip This)
@@ -35,6 +37,20 @@ The template includes:
 - Self-reflection triggers
 - Memory trace instructions
 - Skill routing (`/skill scout`, `/skill extract`, `/skill memory`)
+
+### One Global CLAUDE.md Only
+
+Use only `~/.claude/CLAUDE.md` — **do not add project-level CLAUDE.md files** inside individual repos. Multiple CLAUDE.md files cause contradicting instructions and unnecessary context bloat. The knowledge graph is designed to carry project-specific knowledge (decisions, architecture, patterns) so project-level config files are redundant.
+
+## Disable Built-in Auto-Memory
+
+Claude Code ships with a built-in auto-memory system that writes to `~/.claude/projects/*/memory/`. When running alongside the knowledge graph, it creates duplicate, sometimes contradicting memory entries and wastes context window space.
+
+**Disable it:**
+1. Open Claude Code: **⚙ Settings → Memory**
+2. Toggle **Auto-memory** off
+
+With auto-memory off, the knowledge graph becomes the single source of persistent memory — cleaner, more intentional, and without conflicts.
 
 ## Enable Auto-Approval (Optional)
 
@@ -96,6 +112,10 @@ curl http://127.0.0.1:8765/health
 **Claude doesn't auto-load graph**
 - Verify `~/.claude/CLAUDE.md` exists and contains the template content
 - The template must include `kg_register_session()` and `kg_read()` instructions
+
+**Claude seems confused about memory or gives inconsistent context**
+- Check if built-in auto-memory is still enabled: **⚙ Settings → Memory → Auto-memory** (should be off)
+- Check if there are project-level CLAUDE.md files in your repos — they may conflict with the global template
 
 ## Requirements
 
