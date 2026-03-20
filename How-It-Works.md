@@ -77,7 +77,7 @@ Edges can reference node IDs or file paths directly — you don't need a node fo
 
 ## Data Flow
 
-1. **Session starts** → Claude calls `kg_register_session()` then `kg_read()` which returns the full active graph (both levels)
+1. **Session starts** → Claude calls `kg_read(cwd)` which initializes the session and returns the full active graph (both levels) plus a `session_id`
 2. **During work** → Claude calls `kg_put_node`/`kg_put_edge` to capture insights
 3. **Write-through** → Every mutation saves to disk immediately (atomic write: temp file + rename)
 4. **Background maintenance** → Periodic thread (30s) runs compaction and orphan pruning
@@ -87,7 +87,7 @@ All operations go through the shared in-memory store. Write-through ensures disk
 
 ## Auto-Compaction
 
-When a graph exceeds 3000 tokens (estimated), the system archives low-value nodes:
+When a graph exceeds 4000 tokens (estimated), the system archives low-value nodes:
 
 1. **Score each node** using three percentile-ranked signals:
    - **Recency** — When was it last updated?
@@ -97,7 +97,7 @@ When a graph exceeds 3000 tokens (estimated), the system archives low-value node
 3. **Archive lowest-scoring nodes** until graph is under 90% of the token limit
 4. **Grace period** — Nodes updated in the last 3 days are never archived
 
-Archived nodes get `_archived: true`. Their edges remain visible as **memory traces** — hints that related knowledge exists. Use `kg_recall(level, id)` to bring them back.
+Archived nodes get `_archived: true`. Their edges remain visible as **memory traces** — hints that related knowledge exists. Use `kg_read(cwd, id="node-id")` to read the full content and promote them back to active.
 
 ## Orphan Cleanup
 

@@ -33,7 +33,7 @@ The previous iteration had sophisticated retrieval: inverted indexes, TF-IDF sco
 - Load the entire active graph into context every session (~3000 tokens)
 - No query language, no retrieval algorithms — just `kg_read()` → full context
 
-**Why this scales:** Auto-compaction keeps the active graph under the token limit. Archived nodes stay on disk with memory traces (edges) pointing to them. When needed, `kg_recall()` brings them back.
+**Why this scales:** Auto-compaction keeps the active graph under the token limit. Archived nodes stay on disk with memory traces (edges) pointing to them. When needed, `kg_read(cwd, id)` retrieves their full content and promotes them back to active.
 
 ## Why Stateless HTTP, Not SSE/WebSocket for MCP
 

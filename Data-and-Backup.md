@@ -55,7 +55,7 @@ Both user and project graphs use the same JSON structure:
 
 ## Write-Through Persistence
 
-Every mutation (`kg_put_node`, `kg_put_edge`, `kg_delete_*`, `kg_recall`) saves to disk immediately via atomic write. No data loss on crash or unexpected termination.
+Every mutation (`kg_put_node`, `kg_put_edge`, `kg_delete_*`, `kg_read` with archived node promotion) saves to disk immediately via atomic write. No data loss on crash or unexpected termination.
 
 ## Atomic Writes
 

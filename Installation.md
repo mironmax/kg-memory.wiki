@@ -9,38 +9,15 @@
 # 2. Install the plugin
 /plugin install knowledge-graph@maxim-plugins
 
-# 3. Set up CLAUDE.md (critical — see below)
+# 3. Disable built-in auto-memory (see below)
 
-# 4. Disable built-in auto-memory (see below)
-
-# 5. Install global command (optional but recommended)
+# 4. Install global command (optional but recommended)
 bash ~/.claude/plugins/knowledge-graph/install_command.sh
 
-# 6. Restart Claude Code
+# 5. Restart Claude Code
 ```
 
-## The CLAUDE.md Template (Don't Skip This)
-
-The plugin ships a template that tells Claude to auto-load the knowledge graph at session start. Without it, you'll need to manually call tools each session.
-
-**If you don't have `~/.claude/CLAUDE.md` yet:**
-```bash
-cp ~/.claude/plugins/knowledge-graph/templates/CLAUDE.md ~/.claude/CLAUDE.md
-```
-
-**If you already have `~/.claude/CLAUDE.md`:**
-Manually append the content from `~/.claude/plugins/knowledge-graph/templates/CLAUDE.md` to your existing file.
-
-The template includes:
-- Session start hook (`kg_register_session()` + `kg_read()`)
-- Capture guidelines and compression rules
-- Self-reflection triggers
-- Memory trace instructions
-- Skill routing (`/skill scout`, `/skill extract`, `/skill memory`)
-
-### One Global CLAUDE.md Only
-
-Use only `~/.claude/CLAUDE.md` — **do not add project-level CLAUDE.md files** inside individual repos. Multiple CLAUDE.md files cause contradicting instructions and unnecessary context bloat. The knowledge graph is designed to carry project-specific knowledge (decisions, architecture, patterns) so project-level config files are redundant.
+**That's it.** The plugin ships hidden skills that automatically load behavioral rules into every session — no CLAUDE.md setup required.
 
 ## Disable Built-in Auto-Memory
 
@@ -52,6 +29,19 @@ Claude Code ships with a built-in auto-memory system that writes to `~/.claude/p
 
 With auto-memory off, the knowledge graph becomes the single source of persistent memory — cleaner, more intentional, and without conflicts.
 
+## How It Works (No Setup Needed)
+
+The plugin includes 4 hidden skills (`user-invocable: false`) whose descriptions are automatically loaded into Claude's context every session:
+
+| Hidden Skill | What it carries |
+|---|---|
+| `kg-core` | Session protocol, self-awareness check, API reference |
+| `kg-capture` | Capture triggers, search-before-put, compression rules |
+| `kg-recall` | Proactive recall, memory traces, sync timing |
+| `kg-maintain` | Self-reflection triggers, graph health, update discipline |
+
+These use ~8.3K of the 16K skill description budget — well within limits, leaving room for other plugins.
+
 ## Enable Auto-Approval (Optional)
 
 By default, Claude Code will ask permission for each MCP tool call. To skip these prompts, add permissions to `~/.claude/settings.json`:
@@ -61,17 +51,13 @@ By default, Claude Code will ask permission for each MCP tool call. To skip thes
   "permissions": {
     "allow": [
       "mcp__plugin_knowledge-graph_kg__kg_read",
-      "mcp__plugin_knowledge-graph_kg__kg_register_session",
       "mcp__plugin_knowledge-graph_kg__kg_put_node",
       "mcp__plugin_knowledge-graph_kg__kg_put_edge",
       "mcp__plugin_knowledge-graph_kg__kg_sync",
       "mcp__plugin_knowledge-graph_kg__kg_search",
       "mcp__plugin_knowledge-graph_kg__kg_delete_node",
       "mcp__plugin_knowledge-graph_kg__kg_delete_edge",
-      "mcp__plugin_knowledge-graph_kg__kg_recall",
-      "mcp__plugin_knowledge-graph_kg__kg_progress_get",
-      "mcp__plugin_knowledge-graph_kg__kg_progress_set",
-      "mcp__plugin_knowledge-graph_kg__kg_session_stats"
+      "mcp__plugin_knowledge-graph_kg__kg_progress"
     ]
   }
 }
@@ -110,12 +96,11 @@ curl http://127.0.0.1:8765/health
 - Check server is running: `kg-memory status`
 
 **Claude doesn't auto-load graph**
-- Verify `~/.claude/CLAUDE.md` exists and contains the template content
-- The template must include `kg_register_session()` and `kg_read()` instructions
+- Check `/context` in Claude Code — hidden skills (kg-core, kg-capture, etc.) should appear
+- If skills are missing, the plugin may not be enabled: check `/plugin list`
 
 **Claude seems confused about memory or gives inconsistent context**
 - Check if built-in auto-memory is still enabled: **⚙ Settings → Memory → Auto-memory** (should be off)
-- Check if there are project-level CLAUDE.md files in your repos — they may conflict with the global template
 
 ## Requirements
 

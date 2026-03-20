@@ -6,7 +6,7 @@ Set these before starting the server, or in the systemd service file.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `KG_MAX_TOKENS` | `3000` | Token limit per graph before compaction kicks in |
+| `KG_MAX_TOKENS` | `4000` | Token limit per graph level before compaction. Two graphs ≈ 32K chars, safe under Claude Code's 50K tool output limit. |
 | `KG_ORPHAN_GRACE_DAYS` | `30` | Days before orphaned archived nodes are permanently deleted |
 | `KG_GRACE_PERIOD_DAYS` | `3` | Days after last update before a node becomes eligible for archival |
 | `KG_STORAGE_ROOT` | `~/.knowledge-graph` | Root directory for all graph data (centralized storage) |
@@ -31,7 +31,7 @@ export KG_ORPHAN_GRACE_DAYS=60
 
 ### Tunable
 
-- **Token limit** (`KG_MAX_TOKENS`) — Higher means more active knowledge, but larger context window usage. 3000 is roughly 1-2 pages of compressed insights.
+- **Token limit** (`KG_MAX_TOKENS`) — Higher means more active knowledge, but larger tool output. 4000 per graph is the recommended default — two graphs stay safely under Claude Code's 50K char tool output limit. Not recommended to raise further since nodes in the 3-day grace period can temporarily exceed the limit.
 - **Storage root** (`KG_STORAGE_ROOT`) — Override where all graph data is stored. Default `~/.knowledge-graph/` is git-tracked.
 - **Grace periods** — How long before nodes can be archived or orphans deleted. Longer = more disk usage, shorter = more aggressive cleanup.
 - **Log level** — Set to `DEBUG` for troubleshooting, `WARNING` for quiet operation.
@@ -60,14 +60,12 @@ Leave everything at defaults. The system is designed to work well out of the box
 
 ### Heavy User (Many Projects, Long Sessions)
 ```bash
-export KG_MAX_TOKENS=5000       # More room before compaction
 export KG_ORPHAN_GRACE_DAYS=60   # Keep archived nodes longer
 export KG_GRACE_PERIOD_DAYS=7    # Longer protection window
 ```
 
 ### Minimal Footprint
 ```bash
-export KG_MAX_TOKENS=5000        # Aggressive compaction
 export KG_ORPHAN_GRACE_DAYS=7    # Quick cleanup
 ```
 
