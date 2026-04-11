@@ -94,30 +94,15 @@ journalctl --user -u memory-mcp.service -f
 
 The service file configures all environment variables with sensible defaults.
 
-## Migration & Recovery Tools
+## Data Recovery
 
-### Legacy Migration
+If graph data is lost or corrupted, use backups first (see [Data and Backup](Data-and-Backup#recovery)). If backups are unavailable, use the **kg-scout** skill to mine Claude Code's conversation history and rebuild knowledge from past sessions:
 
-Migrates data from old `.claude/knowledge/` paths to centralized `~/.knowledge-graph/`:
-
-```bash
-kg-memory migrate              # Dry run
-kg-memory migrate --apply      # Apply migration
+```
+/skill kg-scout
 ```
 
-Migration runs automatically on first server start if needed.
-
-### Session Replay (Data Recovery)
-
-Reconstructs graph data from Claude Code session history:
-
-```bash
-cd <plugin-dir>/server
-./venv/bin/python tools/replay_sessions.py           # Dry run
-./venv/bin/python tools/replay_sessions.py --apply   # Apply recovery
-```
-
-Scans all `~/.claude/projects/` JSONL session files for `kg_put_node`/`kg_put_edge` tool calls and rebuilds the graph.
+Scout scans `~/.claude/projects/` JSONL files for patterns, decisions, and insights — no separate script required. Extend `cleanupPeriodDays` in `~/.claude/settings.json` to maximize the recoverable history window (see [Installation](Installation#extend-session-history-retention-recommended)).
 
 ## Troubleshooting
 

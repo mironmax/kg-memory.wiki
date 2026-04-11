@@ -101,30 +101,34 @@ After restoring, restart the MCP server (or start a new Claude Code session) to 
 
 ### Data Recovery from Session History
 
-If graph files are lost entirely, you can reconstruct them from Claude Code session transcripts:
+If graph files are lost entirely, you can reconstruct knowledge from Claude Code conversation history using the **kg-scout** skill. Scout scans `~/.claude/projects/` JSONL session files for past decisions, preferences, and patterns and rebuilds knowledge graph entries from them.
 
-```bash
-# Dry run (preview what would be recovered)
-cd <plugin-dir>/server
-./venv/bin/python tools/replay_sessions.py
-
-# Apply recovery
-./venv/bin/python tools/replay_sessions.py --apply
+```
+/skill kg-scout
 ```
 
-This scans `~/.claude/projects/` JSONL session files for `kg_put_node` and `kg_put_edge` calls and reconstructs the graph data.
+Scout uses a tension-driven approach — it scans session metadata first and only deep-dives into sessions that show signals of useful knowledge (decisions, corrections, recurring patterns). See [Skills Reference](Skills-Reference) for details.
 
-### Legacy Data Migration
+## Claude Code Session History Retention
 
-If you're upgrading from a version that stored data in `.claude/knowledge/`:
+Claude Code stores full conversation transcripts as JSONL files in `~/.claude/projects/`. These files are the raw material that `kg-scout` mines for knowledge recovery — and they're also the archive that lets you trace back any decision or insight from past sessions.
 
-```bash
-cd <plugin-dir>/server
-./venv/bin/python tools/migrate_storage.py        # Dry run
-./venv/bin/python tools/migrate_storage.py --apply # Apply migration
+By default, Claude Code **deletes session files older than 30 days** at startup, controlled by the `cleanupPeriodDays` setting.
+
+**Why this matters:** If you rely on `kg-scout` to recover or fill gaps in your knowledge graph, a 30-day window limits how far back it can reach. Extending this gives you a longer recovery window and richer history for mining.
+
+**Recommended: set it to 90 days** (or whatever matches your working style):
+
+```json
+// ~/.claude/settings.json
+{
+  "cleanupPeriodDays": 90
+}
 ```
 
-Migration runs automatically on first server start if centralized storage is empty but legacy data exists.
+You can also use `/config` in Claude Code's interactive REPL to set this via the Settings UI.
+
+> **Note:** Session files can grow large over time. At 90 days with active use, expect a few hundred MB in `~/.claude/projects/`. The knowledge graph itself stays compact — scout extracts the signal and discards the noise.
 
 ## Git Tracking
 

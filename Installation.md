@@ -19,6 +19,20 @@ bash ~/.claude/plugins/knowledge-graph/install_command.sh
 
 **That's it.** The plugin ships hidden skills that automatically load behavioral rules into every session — no CLAUDE.md setup required.
 
+## Extend Session History Retention (Recommended)
+
+Claude Code stores conversation transcripts in `~/.claude/projects/` — the same files that `kg-scout` mines to recover or build knowledge. By default it deletes sessions older than **30 days**.
+
+Add this to `~/.claude/settings.json` to extend the window to 90 days:
+
+```json
+{
+  "cleanupPeriodDays": 90
+}
+```
+
+This gives scout a richer history to work with and lets you recover context from older sessions when revisiting dormant projects. See [Data and Backup](Data-and-Backup#claude-code-session-history-retention) for more detail.
+
 ## Disable Built-in Auto-Memory
 
 Claude Code ships with a built-in auto-memory system that writes to `~/.claude/projects/*/memory/`. When running alongside the knowledge graph, it creates duplicate, sometimes contradicting memory entries and wastes context window space.

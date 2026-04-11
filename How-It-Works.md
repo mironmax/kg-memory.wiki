@@ -94,14 +94,14 @@ When a graph exceeds 4000 tokens (estimated), the system archives low-value node
    - **Connectedness** — How many edges + touches does it have?
    - **Richness** — How much content (gist + notes length)?
 2. **Final score** = recency × connectedness × richness (all percentiles, so 0.0–1.0)
-3. **Archive lowest-scoring nodes** until graph is under 90% of the token limit
-4. **Grace period** — Nodes updated in the last 3 days are never archived
+3. **Archive lowest-scoring nodes** until graph is under the compaction target (see `COMPACTION_TARGET_RATIO` in `constants.py`)
+4. **Grace period** — Nodes updated recently are never archived (see `KG_GRACE_PERIOD_DAYS`)
 
 Archived nodes get `_archived: true`. Their edges remain visible as **memory traces** — hints that related knowledge exists. Use `kg_read(cwd, id="node-id")` to read the full content and promote them back to active.
 
 ## Orphan Cleanup
 
-Archived nodes with no edges to active nodes are marked as orphaned (`_orphaned_ts`). After 30 days of being orphaned (configurable via `KG_ORPHAN_GRACE_DAYS`), they're permanently deleted along with their edges.
+Archived nodes with no edges to active nodes are marked as orphaned (`_orphaned_ts`). After the orphan grace period (configurable via `KG_ORPHAN_GRACE_DAYS`, default in `constants.py`), they're permanently deleted along with their edges.
 
 If an orphaned node gets reconnected (an active node links to it), the orphan timestamp is cleared.
 

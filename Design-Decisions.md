@@ -98,9 +98,9 @@ Nodes are scored for archival using: `recency_percentile × connectedness_percen
 - Product penalizes weakness in any dimension (a node with 0 edges scores 0 regardless of recency)
 - Weighted sum would allow a very recent but isolated node to survive — that's usually not desirable
 
-## Why 3-Day Grace Period
+## Why a Grace Period Before Archival
 
-Newly created or updated nodes are protected from archival for 3 days. This prevents the "capture then immediately archive" problem where compaction runs right after a batch of new nodes.
+Newly created or updated nodes are protected from archival for a configurable period (see `KG_GRACE_PERIOD_DAYS`). This prevents the "capture then immediately archive" problem where compaction runs right after a batch of new nodes.
 
 The grace period gives knowledge time to accumulate connections (edges) that will protect it longer-term.
 
@@ -124,3 +124,57 @@ The first iteration used Gemini embeddings (3072-dimensional vectors) for semant
 4. **The active graph is small** — At 3000 tokens, Claude can scan the entire thing in milliseconds. No retrieval algorithm needed.
 
 For larger graphs (10k+ tokens), embeddings might become valuable again. But at current scale, direct loading beats semantic search.
+
+## Comparison with Other Memory Systems
+
+Three persistent memory systems exist for Claude Code. Understanding how they differ clarifies where KG Memory sits and what trade-offs it makes.
+
+### Storage model
+
+| Aspect | KG Memory | Claude Code Auto-Memory | MemPalace |
+|---|---|---|---|
+| Structure | Graph — nodes + typed edges | Flat markdown files + MEMORY.md index | Spatial hierarchy — wings/rooms/halls |
+| Granularity | Compressed zettelkasten-style insights (gist + notes + touches) | Short markdown files with frontmatter | Verbatim transcripts, never summarized |
+| Backend | MCP server, in-memory + write-through JSON | Plain filesystem | ChromaDB (vector) + SQLite (graph triples) |
+| Relationships | First-class — explicit labeled edges between nodes | None — flat list | Implicit via spatial co-location; cross-wing tunnels |
+
+### What gets stored
+
+| | KG Memory | Auto-Memory | MemPalace |
+|---|---|---|---|
+| Architecture / code patterns | Yes — core use case | Explicitly excluded | Yes |
+| User preferences / profile | Yes (user-level nodes) | Yes | Yes |
+| Decisions + rationale | Yes (nodes + edges) | Yes | Yes |
+| Debugging insights | Yes | Excluded ("fix is in the code") | Yes |
+| Verbatim conversations | No — compressed to insights | No — short summaries | Yes — raw transcripts |
+| File paths, git history | Yes (touches on nodes) | Explicitly excluded | Yes |
+| Cross-project wisdom | Yes (user level) | Partially (user + feedback types) | Yes (tunnels across wings) |
+
+### Retrieval
+
+| | KG Memory | Auto-Memory | MemPalace |
+|---|---|---|---|
+| Primary method | `kg_read` loads full graph; `kg_search` for full-text | MEMORY.md index loaded into context every conversation | Semantic search with structural filtering (wing/room/hall) |
+| Filtering | By level (user/project), node ID, full-text | By memory type | Hierarchical: wing → room → hall narrows search space |
+| Context cost | Graph overview loaded; full nodes read on demand | Entire MEMORY.md always in context (capped at 200 lines) | Relevant verbatim chunks loaded from ChromaDB |
+| Recall benchmark | Not benchmarked | Not benchmarked | 96.6% on LongMemEval |
+
+### Multi-session and maintenance
+
+| | KG Memory | Auto-Memory | MemPalace |
+|---|---|---|---|
+| Multi-session sync | Yes — shared server, `kg_sync()` for coordination | No | No |
+| Subagent support | Yes — shared server, sync after writes | No | No |
+| Compaction | Automatic — scores by recency/connectedness/richness | Manual — user/agent must update or delete | None — grows unbounded |
+| Staleness handling | Recency factor in scoring; archived nodes preserved | Instructions say "verify before acting on memory" | No explicit mechanism |
+| Self-evolution | Explicitly designed — plugin captures improvements to its own approach | No | No |
+
+### Philosophy
+
+**KG Memory** — Compressed meaning + relationships. Value is in connections between concepts: "nodes gain meaning through edges." Zettelkasten for AI. Trade-off: high signal density but lossy — requires good judgment on what to compress and what's worth an edge.
+
+**Auto-Memory** — Lightweight persistence. Simple key-value notes, minimal overhead. Deliberately narrow scope (excludes code patterns, architecture, debugging). Trade-off: low maintenance but shallow — no relationships, no architecture knowledge.
+
+**MemPalace** — Verbatim fidelity + spatial organization. Never summarize; structure compensates for volume. Ancient memory palace metaphor applied to AI. Trade-off: high recall accuracy but high storage cost; raw text scales poorly without the supporting infrastructure.
+
+**The key split:** MemPalace bets that raw data + good search = recall. KG Memory bets that compressed insights + explicit connections = understanding. Auto-Memory bets that simplicity + minimal scope = good enough for most cases.

@@ -21,6 +21,27 @@ Runs a local MCP server (Python/FastAPI on port 8765) that stores a knowledge gr
 
 The value depends on how well the LLM captures useful knowledge vs. noise — that's prompt-driven and improves as the graph matures.
 
+## How It Compares
+
+Three memory approaches exist for Claude Code — each with a different philosophy:
+
+| | KG Memory (this plugin) | Claude Code Auto-Memory | MemPalace |
+|---|---|---|---|
+| **Structure** | Graph — nodes + typed edges | Flat markdown files + index | Spatial hierarchy (wings/rooms) |
+| **Storage** | Compressed insights (gist + notes) | Short markdown summaries | Verbatim transcripts, never summarized |
+| **Relationships** | First-class — explicit labeled edges | None | Implicit via spatial co-location |
+| **Architecture/code patterns** | Yes — core use case | Explicitly excluded | Yes |
+| **Auto-compaction** | Yes — scores by recency/connectedness/richness | No — manual curation | No — grows unbounded |
+| **Multi-session sync** | Yes — shared server + `kg_sync()` | No | No |
+| **Infrastructure** | Local Python server | Just files on disk | ChromaDB + SQLite |
+
+**The philosophical split:**
+- **Auto-Memory** bets on simplicity — flat files, minimal scope, low overhead. Good for remembering who you are and how you work. No structural awareness of how knowledge relates.
+- **MemPalace** bets on fidelity — store everything verbatim, organize spatially, let vector search find it. High recall accuracy, high storage cost.
+- **KG Memory** bets on compression + connections — distill insights aggressively, compensate with explicit relationships. The only system where "component A depends on service B because of decision C" is a native representation, not text sitting in a file.
+
+See [[Design Decisions]] for the full comparison.
+
 ## Wiki Pages
 
 | Page | What's In It |
@@ -37,4 +58,4 @@ The value depends on how well the LLM captures useful knowledge vs. noise — th
 
 ## Version
 
-Current: **0.7.2**
+Current: **0.9.1**

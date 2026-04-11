@@ -7,8 +7,8 @@ Set these before starting the server, or in the systemd service file.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `KG_MAX_TOKENS` | `4000` | Token limit per graph level before compaction. Two graphs ≈ 32K chars, safe under Claude Code's 50K tool output limit. |
-| `KG_ORPHAN_GRACE_DAYS` | `30` | Days before orphaned archived nodes are permanently deleted |
-| `KG_GRACE_PERIOD_DAYS` | `3` | Days after last update before a node becomes eligible for archival |
+| `KG_ORPHAN_GRACE_DAYS` | see `constants.py` | Days before orphaned archived nodes are permanently deleted |
+| `KG_GRACE_PERIOD_DAYS` | see `constants.py` | Days after last update before a node becomes eligible for archival |
 | `KG_STORAGE_ROOT` | `~/.knowledge-graph` | Root directory for all graph data (centralized storage) |
 | `KG_HTTP_PORT` | `8765` | Server port |
 | `KG_HTTP_HOST` | `127.0.0.1` | Server host binding |
@@ -31,7 +31,7 @@ export KG_ORPHAN_GRACE_DAYS=60
 
 ### Tunable
 
-- **Token limit** (`KG_MAX_TOKENS`) — Higher means more active knowledge, but larger tool output. 4000 per graph is the recommended default — two graphs stay safely under Claude Code's 50K char tool output limit. Not recommended to raise further since nodes in the 3-day grace period can temporarily exceed the limit.
+- **Token limit** (`KG_MAX_TOKENS`) — Higher means more active knowledge, but larger tool output. 4000 per graph is the recommended default — two graphs stay safely under Claude Code's 50K char tool output limit. Not recommended to raise further since nodes in the grace period can temporarily exceed the limit.
 - **Storage root** (`KG_STORAGE_ROOT`) — Override where all graph data is stored. Default `~/.knowledge-graph/` is git-tracked.
 - **Grace periods** — How long before nodes can be archived or orphans deleted. Longer = more disk usage, shorter = more aggressive cleanup.
 - **Log level** — Set to `DEBUG` for troubleshooting, `WARNING` for quiet operation.
@@ -45,7 +45,7 @@ export KG_ORPHAN_GRACE_DAYS=60
 | Sessions path | `~/.knowledge-graph/sessions.json` | Central session tracking |
 | Session TTL | 24 hours | Sessions expire after inactivity |
 | Session ID length | 8 hex chars | Short enough for tool args |
-| Compaction target | 90% of max tokens | After compaction, aim for 90% of limit |
+| Compaction target ratio | see `constants.py` | After compaction, aim for this fraction of the token limit |
 | Token estimation: base per node | 20 tokens | Rough overhead for JSON structure |
 | Token estimation: chars per token | 4 | Standard approximation |
 | Token estimation: per edge | 15 tokens | Rough overhead |
