@@ -9,15 +9,15 @@
 # 2. Install the plugin
 /plugin install knowledge-graph@maxim-plugins
 
-# 3. Disable built-in auto-memory (see below)
-
-# 4. Install global command (optional but recommended)
+# 3. Run setup (installs kg-memory command + memory hook)
 bash ~/.claude/plugins/knowledge-graph/install_command.sh
+
+# 4. Disable built-in auto-memory (see below)
 
 # 5. Restart Claude Code
 ```
 
-**That's it.** The plugin ships hidden skills that automatically load behavioral rules into every session — no CLAUDE.md setup required.
+**That's it.** The plugin ships hidden skills that automatically load behavioral rules into every session — no CLAUDE.md setup required. The setup script adds a lightweight hook that keeps memory in focus before every prompt.
 
 ## Extend Session History Retention (Recommended)
 
@@ -49,12 +49,12 @@ The plugin includes 4 hidden skills (`user-invocable: false`) whose descriptions
 
 | Hidden Skill | What it carries |
 |---|---|
-| `kg-core` | Session protocol, self-awareness check, API reference |
-| `kg-capture` | Capture triggers, search-before-put, compression rules |
-| `kg-recall` | Proactive recall, memory traces, sync timing |
-| `kg-maintain` | Self-reflection triggers, graph health, update discipline |
+| `kg-core` | Session start protocol, memory-first principle, API reference |
+| `kg-capture` | Capture triggers, telegraphic encoding rules, edge-first thinking |
+| `kg-recall` | Proactive recall, three-tier state model, crumb-following |
+| `kg-maintain` | Garden rhythm (water/prune/fertilize), reactive triggers |
 
-These use ~8.3K of the 16K skill description budget — well within limits, leaving room for other plugins.
+Each description is under 1,536 chars — the per-skill hard limit enforced by Claude Code. Combined they use ~5.5K of the 16K skill description budget.
 
 ## Enable Auto-Approval (Optional)
 
@@ -112,6 +112,7 @@ curl http://127.0.0.1:8765/health
 **Claude doesn't auto-load graph**
 - Check `/context` in Claude Code — hidden skills (kg-core, kg-capture, etc.) should appear
 - If skills are missing, the plugin may not be enabled: check `/plugin list`
+- Make sure `install_command.sh` has been run — it wires the UserPromptSubmit hook that reinforces memory init
 
 **Claude seems confused about memory or gives inconsistent context**
 - Check if built-in auto-memory is still enabled: **⚙ Settings → Memory → Auto-memory** (should be off)

@@ -46,10 +46,11 @@ export KG_ORPHAN_GRACE_DAYS=60
 | Session TTL | 24 hours | Sessions expire after inactivity |
 | Session ID length | 8 hex chars | Short enough for tool args |
 | Compaction target ratio | see `constants.py` | After compaction, aim for this fraction of the token limit |
+| Archived budget ratio | 0.30 | Max fraction of max_tokens that archived IDs may occupy before orphaning |
 | Token estimation: base per node | 20 tokens | Rough overhead for JSON structure |
 | Token estimation: chars per token | 4 | Standard approximation |
 | Token estimation: per edge | 15 tokens | Rough overhead |
-| Scoring: percentile-based | recency × connectedness × richness | Product of three percentile ranks |
+| Scoring formula | `0.25×recency + 0.50×connectedness + 0.25×richness` | Weighted sum of percentile ranks (not a product) |
 
 These are defined in `server/core/constants.py`. You can modify them if you clone/fork the code, but they're not exposed as env vars.
 

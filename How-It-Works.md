@@ -87,23 +87,35 @@ All operations go through the shared in-memory store. Write-through ensures disk
 
 ## Auto-Compaction
 
-When a graph exceeds 4000 tokens (estimated), the system archives low-value nodes:
+Compaction runs in two passes after every write:
 
-1. **Score each node** using three percentile-ranked signals:
+**Pass 1 — Archive** (when active graph exceeds token limit):
+1. Score each eligible node using three percentile-ranked signals:
    - **Recency** — When was it last updated?
    - **Connectedness** — How many edges + touches does it have?
    - **Richness** — How much content (gist + notes length)?
-2. **Final score** = recency × connectedness × richness (all percentiles, so 0.0–1.0)
-3. **Archive lowest-scoring nodes** until graph is under the compaction target (see `COMPACTION_TARGET_RATIO` in `constants.py`)
+2. **Final score** = `0.25 × recency + 0.50 × connectedness + 0.25 × richness` (weighted sum of percentiles)
+3. Archive lowest-scoring nodes until graph is under `COMPACTION_TARGET_RATIO` of the token limit
 4. **Grace period** — Nodes updated recently are never archived (see `KG_GRACE_PERIOD_DAYS`)
 
-Archived nodes get `_archived: true`. Their edges remain visible as **memory traces** — hints that related knowledge exists. Use `kg_read(cwd, id="node-id")` to read the full content and promote them back to active.
+Archived nodes get `_archived: true`. Their edges remain visible as **memory traces**. Use `kg_read(cwd, id)` to promote them back to active.
 
-## Orphan Cleanup
+**Pass 2 — Orphan** (when archived section exceeds 30% of token budget):
+1. Count archived nodes — each costs ~5 tokens as an ID line in `kg_read` output
+2. When archived tokens exceed `ARCHIVED_BUDGET_RATIO` (30%) of `max_tokens`, demote lowest-connectivity archived nodes to orphaned (`_orphaned_ts = now`)
+3. Orphaned nodes are **invisible** in `kg_read` and `kg_sync` — they no longer consume context
 
-Archived nodes with no edges to active nodes are marked as orphaned (`_orphaned_ts`). After the orphan grace period (configurable via `KG_ORPHAN_GRACE_DAYS`, default in `constants.py`), they're permanently deleted along with their edges.
+## Three-Tier Node States
 
-If an orphaned node gets reconnected (an active node links to it), the orphan timestamp is cleared.
+| State | In `kg_read` | In `kg_search` | Recovery |
+|-------|-------------|----------------|---------|
+| **active** | gist visible | ✓ | — |
+| **archived** | ID + edges visible | ✓ | `kg_read(cwd, id)` → promotes to active |
+| **orphaned** | invisible | ✓ flagged | search → `kg_read(cwd, id)` |
+
+**Chain rescue:** reading an archived node promotes it to active AND rescues any of its orphaned neighbors back to archived — their IDs and edges reappear as crumbs to follow.
+
+**Permanent deletion:** orphaned nodes with no recall after `KG_ORPHAN_GRACE_DAYS` (365 days) are permanently deleted from disk.
 
 ## Token Estimation
 

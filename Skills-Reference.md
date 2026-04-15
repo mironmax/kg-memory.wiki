@@ -7,55 +7,53 @@ The knowledge graph plugin uses two types of skills:
 
 ## Hidden Skills (Always Active)
 
-These skills guide Claude's memory behavior automatically. Their **descriptions** (~8.3K chars total) are always in context. Their full body content loads when Claude determines it's relevant.
+These skills guide Claude's memory behavior automatically. Their **descriptions** (~5.5K chars total) are always in context. Their full body content loads when Claude determines it's relevant.
+
+> **Note:** Claude Code enforces a hard 1,536-char limit per skill description. All hidden skills are written to fit within this — behavioral rules are front-loaded so nothing is truncated.
 
 ### `kg-core`
 
-**What:** Session protocol, self-awareness mechanism, API reference, storage model.
+**What:** Session start protocol, memory-first orientation, storage model, API reference.
 
 **Key rules it carries:**
-- Before ANY task, check if kg_read has been called this session
-- If graph not loaded, immediately register + read
-- After loading: review all nodes, scan archived IDs, recall related ones
-- Self-awareness check: if a problem "feels familiar", kg_search before guessing
-- Two levels (user/project), two entry types (node/edge), core principle (compress meaning)
-- Full quick API reference
+- SESSION START: if kg_read not yet called, call it now — before any task work
+- Memory-first: check the graph before reaching for files, docs, or web search
+- Two levels (user/project), two entry types (node/edge)
+- Prefer edges — they reuse existing concepts rather than multiplying nodes
+- API quick-reference (full signatures in skill body)
 
 ### `kg-capture`
 
-**What:** When and how to capture knowledge, compression rules, search-before-put discipline.
+**What:** When and how to capture knowledge, encoding rules, edge-first thinking.
 
 **Key rules it carries:**
 - Capture immediately at discovery, not at session end
-- ALWAYS kg_search before creating a node (check for duplicates)
-- Capture triggers: debugging >10min, user correction, explained same thing twice, found better approach
-- Proactive capture without being asked
-- Edge-first thinking: prefer relationships over new nodes
-- Compression: headline test, no filler, references over descriptions
-- Notes vs gist: gist = compressed fact, notes = rationale/"why"
+- kg_search before creating — update existing nodes rather than duplicating
+- Capture triggers: debugging >10min, user correction, same thing explained twice, architectural decision
+- Telegraphic encoding: gist = one headline, ≤120 chars, no filler. If it needs "and" → split into two nodes + edge
+- Gist vs notes: gist = compressed fact (always visible), notes = rationale/steps/why (read on demand)
+- Edge-first: prefer a relationship between existing things over a new node
 
 ### `kg-recall`
 
-**What:** When and how to retrieve knowledge, memory trace protocol, sync timing.
+**What:** When and how to retrieve knowledge, three-tier state model, crumb-following.
 
 **Key rules it carries:**
-- At task start: scan archived IDs, recall anything related (bias false positive)
-- Follow memory traces (edges to archived nodes are hints)
-- Recall notes when making decisions near related nodes
-- Batch recall for efficiency
-- Sync timing: before shared decisions, every 30+ min, after subagents
+- At task start: scan all node IDs and gists, read anything related in full
+- Three tiers: active (gist visible) → archived (ID+edges visible) → orphaned (invisible, searchable)
+- Crumb-following: edges to archived IDs are trails — read them, they chain-rescue orphaned neighbors
+- kg_search reaches all tiers including orphaned — last lifeline for buried nodes
+- Batch recall: read several related nodes at once
 
 ### `kg-maintain`
 
-**What:** Self-reflection triggers, graph health awareness, session lifecycle, update discipline.
+**What:** Garden rhythm for proactive tending, reactive triggers, archival policy.
 
 **Key rules it carries:**
-- Spinning wheels → stop, search memory, capture learning
-- User correction → stop, understand signal, capture pattern
-- Deja vu → check graph before re-solving
-- Session lifecycle: start (register+read), during (capture check), end (flush insights)
-- Graph health: notice orphans, connect nodes, merge duplicates
-- Memory update discipline: update incorrect nodes, scope appropriately, clean up
+- Garden rhythm: water (after each task, glance at recent nodes), prune (merge/compress when dense), fertilize (connect nodes when used)
+- After capture: immediately ask if adjacent nodes need updating or if this is a duplicate
+- Reactive: spinning wheels → kg_search; user correction → update stale node; deja vu → check graph first
+- Never delete archived nodes unprompted — archival is automatic and reversible
 
 ## User-Invocable Skills
 
@@ -137,16 +135,18 @@ These skills guide Claude's memory behavior automatically. Their **descriptions*
 
 ## Skill Budget
 
-All skill descriptions share a global budget: **2% of context window** (fallback: 16,000 characters). Current usage:
+All skill descriptions share a global budget: **2% of context window** (fallback: 16,000 characters). Each individual skill description is also hard-capped at **1,536 characters** — content beyond this is silently truncated by Claude Code.
 
-| Skill | Chars | Type |
-|---|---|---|
-| kg-core | ~2,300 | Hidden |
-| kg-capture | ~2,300 | Hidden |
-| kg-recall | ~1,600 | Hidden |
-| kg-maintain | ~2,000 | Hidden |
-| kg-scout | ~70 | Visible |
-| kg-extract | ~50 | Visible |
-| **Total** | **~8,300** | **52% of budget** |
+Current usage:
+
+| Skill | Chars | Limit | Type |
+|---|---|---|---|
+| kg-core | 1,149 | 1,536 | Hidden |
+| kg-capture | 1,450 | 1,536 | Hidden |
+| kg-recall | 1,495 | 1,536 | Hidden |
+| kg-maintain | 1,451 | 1,536 | Hidden |
+| kg-scout | ~70 | 1,536 | Visible |
+| kg-extract | ~50 | 1,536 | Visible |
+| **Total** | **~5,665** | **16,000** | **35% of budget** |
 
 Run `/context` in Claude Code to verify skills are loaded and check for budget warnings.

@@ -1,25 +1,43 @@
 # Knowledge Graph Plugin for Claude Code
 
-A persistent knowledge graph for Claude Code that lets the AI remember things between sessions.
+Gives Claude a persistent memory that survives across sessions — not flat notes, but a graph of distilled insights connected by typed relationships.
 
-## What It Does
+## Quick Install
 
-Runs a local MCP server (Python/FastAPI on port 8765) that stores a knowledge graph as JSON files in centralized storage at `~/.knowledge-graph/`. Claude Code connects to it and can read/write nodes and edges representing insights, patterns, and relationships discovered during work. Two storage levels: **user** (cross-project wisdom) and **project** (codebase-specific knowledge).
+```bash
+/plugin marketplace add mironmax/claudecode-plugins
+/plugin install knowledge-graph@maxim-plugins
+bash ~/.claude/plugins/knowledge-graph/install_command.sh
+```
 
-**Key mechanics:** In-memory graph with write-through persistence (every mutation saves immediately to disk). Auto-compaction archives low-value nodes when the graph exceeds ~10000 tokens. Archived nodes leave "memory traces" (edges remain visible) and can be recalled. Multi-session aware — parallel Claude Code instances share the same server.
+Restart Claude Code. The setup script installs the `kg-memory` command and wires a memory hook that keeps the graph in focus across all sessions.
 
-**Includes:** A D3.js visual editor for browsing/editing the graph, "scout" and "extract" skills for mining chat history and mapping codebases, and a `CLAUDE.md` template that instructs Claude to auto-load the graph each session.
+**Also do this:** disable built-in auto-memory — ⚙ Settings → Memory → toggle **Auto-memory off**. Without this, two memory systems run in parallel and write conflicting entries.
 
-**Stack:** Python, FastAPI, MCP protocol over stateless HTTP, JSON file storage. No databases, no cloud, fully local.
+See [[Installation]] for full setup, [[Skills Reference]] for usage, or browse the full wiki.
+
+---
 
 ## Is This For Me?
 
 - You use Claude Code regularly across sessions
-- You find yourself re-explaining context, patterns, or decisions
-- You want Claude to learn your preferences and project quirks over time
+- You find yourself re-explaining the same context, patterns, or decisions
+- You want Claude to remember your preferences and project quirks over time
 - You're comfortable running a local Python server
 
-The value depends on how well the LLM captures useful knowledge vs. noise — that's prompt-driven and improves as the graph matures.
+The value depends on how well Claude captures useful knowledge vs. noise — this improves as the graph matures.
+
+---
+
+## How It Works (brief)
+
+A local MCP server (Python/FastAPI, port 8765) stores a knowledge graph as JSON files at `~/.knowledge-graph/`. Two storage levels: **user** (cross-project wisdom) and **project** (codebase-specific). Claude reads and writes nodes and edges representing insights, patterns, and relationships.
+
+**Key mechanics:** In-memory graph with write-through persistence (every mutation saved immediately to disk). Auto-compaction uses a two-pass system: active nodes are archived when the graph exceeds 4000 tokens; archived nodes are orphaned when they exceed 30% of the token budget — orphaned nodes vanish from the graph view but remain searchable and can be chain-recalled. Multi-session aware — parallel Claude Code instances share the same server.
+
+**Stack:** Python, FastAPI, MCP over stateless HTTP, JSON file storage. No databases, no cloud, fully local.
+
+---
 
 ## How It Compares
 
@@ -35,18 +53,19 @@ Three memory approaches exist for Claude Code — each with a different philosop
 | **Multi-session sync** | Yes — shared server + `kg_sync()` | No | No |
 | **Infrastructure** | Local Python server | Just files on disk | ChromaDB + SQLite |
 
-**The philosophical split:**
-- **Auto-Memory** bets on simplicity — flat files, minimal scope, low overhead. Good for remembering who you are and how you work. No structural awareness of how knowledge relates.
+- **Auto-Memory** bets on simplicity — flat files, low overhead. Good for preferences. No structural awareness of how knowledge relates.
 - **MemPalace** bets on fidelity — store everything verbatim, organize spatially, let vector search find it. High recall accuracy, high storage cost.
 - **KG Memory** bets on compression + connections — distill insights aggressively, compensate with explicit relationships. The only system where "component A depends on service B because of decision C" is a native representation, not text sitting in a file.
 
 See [[Design Decisions]] for the full comparison.
 
+---
+
 ## Wiki Pages
 
 | Page | What's In It |
 |------|-------------|
-| [[Installation]] | Step-by-step setup, permissions, common gotchas |
+| [[Installation]] | Full setup steps, permissions, troubleshooting |
 | [[How It Works]] | Architecture, data flow, compaction, two-level model |
 | [[Server Management]] | Start/stop/status, logs, systemd, troubleshooting |
 | [[Knowledge Graph API]] | All MCP tools with inputs, outputs, examples |
@@ -56,6 +75,8 @@ See [[Design Decisions]] for the full comparison.
 | [[Configuration]] | Environment variables, defaults, what's tunable |
 | [[Design Decisions]] | Why JSON, why stateless HTTP, why compress-on-entry |
 
+---
+
 ## Version
 
-Current: **0.9.1**
+Current: **0.9.3**
