@@ -157,5 +157,10 @@ cat <plugin-dir>/.mcp.json
 **Server using too much memory**
 The in-memory store grows with loaded project graphs. Each project graph stays loaded once accessed. Restart the server to unload all project graphs — they reload on demand.
 
+**MCP tools go offline after restart**
+After `kg-memory restart`, Claude Code's MCP connection reference goes stale — KG tools become
+unavailable in the current session. To restore them: run `/mcp` in Claude Code, find
+`plugin:knowledge-graph:kg` in the list, and hit **Reconnect**. Tools are available again immediately.
+
 **Stale PID warning**
 If you see "WARNING: PID X is NOT the MCP server", the PID file contained a recycled PID. The server will automatically fall back to port-based stop. This safety check prevents accidentally killing unrelated processes.
