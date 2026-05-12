@@ -7,9 +7,9 @@ The knowledge graph plugin uses two types of skills:
 
 ## Hidden Skills (Always Active)
 
-These skills guide Claude's memory behavior automatically. Their **descriptions** (~5.5K chars total) are always in context. Their full body content loads when Claude determines it's relevant.
+These skills guide Claude's memory behavior automatically. Their **descriptions** (~5.6K chars total) are always in context. Their full body content loads when Claude determines it's relevant.
 
-> **Note:** Claude Code enforces a hard 1,536-char limit per skill description. All hidden skills are written to fit within this — behavioral rules are front-loaded so nothing is truncated.
+> **Note:** Claude Code enforces a per-skill description limit (currently 1,536 chars per skill). The global budget is set to 2% of context window via `skillListingBudgetFraction` in `~/.claude/settings.json` — raise this if descriptions are being truncated.
 
 ### `kg-core`
 
@@ -42,18 +42,20 @@ These skills guide Claude's memory behavior automatically. Their **descriptions*
 - At task start: scan all node IDs and gists, read anything related in full
 - Three tiers: active (gist visible) → archived (ID+edges visible) → orphaned (invisible, searchable)
 - Crumb-following: edges to archived IDs are trails — read them, they chain-rescue orphaned neighbors
-- kg_search reaches all tiers including orphaned — last lifeline for buried nodes
+- kg_search reaches all tiers including orphaned — last lifeline for buried nodes. Pass session_id to include the project graph; without it, searches all loaded project graphs as best-effort
 - Batch recall: read several related nodes at once
 
-### `kg-maintain`
+### `kg-maintain` (also user-invocable as `/skill kg-maintain`)
 
-**What:** Garden rhythm for proactive tending, reactive triggers, archival policy.
+**What:** Garden rhythm for proactive tending, reactive triggers, archival policy. Can also be invoked directly for a focused maintenance pass.
 
 **Key rules it carries:**
 - Garden rhythm: water (after each task, glance at recent nodes), prune (merge/compress when dense), fertilize (connect nodes when used)
-- After capture: immediately ask if adjacent nodes need updating or if this is a duplicate
+- After capture: ask if adjacent nodes need updating or if this is a duplicate
 - Reactive: spinning wheels → kg_search; user correction → update stale node; deja vu → check graph first
-- Never delete archived nodes unprompted — archival is automatic and reversible
+- Archived nodes are memory traces — leave them alone unless content is factually wrong
+
+**When invoked as `/skill kg-maintain`:** reads graph health, prunes if large (merge duplicates, tighten verbose gists), fertilizes after pruning (connect clarified nodes), reports what changed.
 
 ## User-Invocable Skills
 
@@ -139,14 +141,16 @@ All skill descriptions share a global budget: **2% of context window** (fallback
 
 Current usage:
 
-| Skill | Chars | Limit | Type |
-|---|---|---|---|
-| kg-core | 1,149 | 1,536 | Hidden |
-| kg-capture | 1,450 | 1,536 | Hidden |
-| kg-recall | 1,495 | 1,536 | Hidden |
-| kg-maintain | 1,451 | 1,536 | Hidden |
-| kg-scout | ~70 | 1,536 | Visible |
-| kg-extract | ~50 | 1,536 | Visible |
-| **Total** | **~5,665** | **16,000** | **35% of budget** |
+| Skill | Chars | Type |
+|---|---|---|
+| kg-core | ~1,991 | Hidden |
+| kg-capture | ~1,715 | Hidden |
+| kg-recall | ~1,884 | Hidden |
+| kg-maintain | ~2,268 | Hidden + User-invocable |
+| kg-scout | ~70 | User-invocable |
+| kg-extract | ~50 | User-invocable |
+| **Total** | **~7,978** | |
+
+Budget is `skillListingBudgetFraction × context_window`. At 2% of 200K = 4,000 chars — if you're hitting limits, raise the fraction in `~/.claude/settings.json`.
 
 Run `/context` in Claude Code to verify skills are loaded and check for budget warnings.

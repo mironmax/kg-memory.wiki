@@ -2,6 +2,22 @@
 
 ## Commands
 
+After running `install_command.sh`, two commands are available globally:
+
+### `kg-visual` — Visual Editor
+
+```bash
+kg-visual start     # Start visual editor at http://localhost:3000
+kg-visual stop      # Stop the editor
+kg-visual restart   # Restart
+kg-visual status    # Check if running
+kg-visual logs      # tail -f editor logs
+```
+
+The visual editor is optional — it's a browser-based graph explorer. The MCP server (`kg-memory`) must be running for the editor to connect.
+
+### `kg-memory` — MCP Server
+
 After running `install_command.sh`, the `kg-memory` command is available globally:
 
 ```bash
