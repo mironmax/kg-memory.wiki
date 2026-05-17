@@ -32,7 +32,7 @@ export KG_ORPHAN_GRACE_DAYS=60
 ### Tunable
 
 - **Token limit** (`KG_MAX_TOKENS`) — Higher means more active knowledge, but larger tool output. 4000 per graph is the recommended default — two graphs stay safely under Claude Code's 50K char tool output limit. Not recommended to raise further since nodes in the grace period can temporarily exceed the limit.
-- **Storage root** (`KG_STORAGE_ROOT`) — Override where all graph data is stored. Default `~/.knowledge-graph/` is git-tracked.
+- **Storage root** (`KG_STORAGE_ROOT`) — Override where all graph data is stored. Default is `~/.knowledge-graph/`.
 - **Grace periods** — How long before nodes can be archived or orphans deleted. Longer = more disk usage, shorter = more aggressive cleanup.
 - **Log level** — Set to `DEBUG` for troubleshooting, `WARNING` for quiet operation.
 
@@ -40,7 +40,7 @@ export KG_ORPHAN_GRACE_DAYS=60
 
 | Setting | Value | Why |
 |---------|-------|-----|
-| Storage layout | `~/.knowledge-graph/projects/<slug>/graph.json` | Centralized, git-trackable |
+| Storage layout | `~/.knowledge-graph/projects/<slug>/graph.json` | Centralized, plain JSON |
 | User graph path | `~/.knowledge-graph/user.json` | Single shared file |
 | Sessions path | `~/.knowledge-graph/sessions.json` | Central session tracking |
 | Session TTL | 24 hours | Sessions expire after inactivity |

@@ -2,7 +2,7 @@
 
 ## File Locations
 
-All data is stored centrally in `~/.knowledge-graph/` (git-tracked by default):
+All data is stored centrally in `~/.knowledge-graph/`. The files are plain JSON, so any file backup tool works:
 
 | Data | Path | Scope |
 |------|------|-------|
@@ -67,34 +67,19 @@ All saves use atomic writes to prevent corruption:
 
 If the process crashes mid-write, the temp file is left behind and cleaned up on next save attempt.
 
-## Backup Tiers
+## Built-in Crash Protection
 
-The system creates tiered backups automatically:
-
-| Tier | Files | Retention | Interval |
-|------|-------|-----------|----------|
-| Recent | `.json.bak.1`, `.bak.2`, `.bak.3` | 3 copies | Minimum 1 hour apart |
-| Daily | `.json.bak.daily.1` through `.bak.daily.7` | 7 days | Once per day |
-| Weekly | `.json.bak.weekly.1` through `.bak.weekly.4` | 4 weeks | Once per week |
-
-Backups rotate: when a new backup is created at a tier, the oldest at that tier is promoted to the next tier (if eligible).
+Every save keeps one rolling copy of the previous good state as `<file>.prev`. This covers crash/corruption recovery but not accidental deletion or longer-term history.
 
 ## Recovery
 
-Choose the appropriate backup based on when the issue occurred:
-
 ```bash
-# Recent (last few hours)
-cp ~/.knowledge-graph/user.json.bak.1 ~/.knowledge-graph/user.json
+# Restore previous state (user graph)
+cp ~/.knowledge-graph/user.json.prev ~/.knowledge-graph/user.json
 
-# Yesterday
-cp ~/.knowledge-graph/user.json.bak.daily.1 ~/.knowledge-graph/user.json
-
-# Last week
-cp ~/.knowledge-graph/user.json.bak.weekly.2 ~/.knowledge-graph/user.json
-
-# Same for project graphs
-cp ~/.knowledge-graph/projects/<slug>/graph.json.bak.1 ~/.knowledge-graph/projects/<slug>/graph.json
+# Restore previous state (project graph)
+cp ~/.knowledge-graph/projects/<slug>/graph.json.prev \
+   ~/.knowledge-graph/projects/<slug>/graph.json
 ```
 
 After restoring, restart the MCP server (or start a new Claude Code session) to reload from disk.
@@ -130,19 +115,49 @@ You can also use `/config` in Claude Code's interactive REPL to set this via the
 
 > **Note:** Session files can grow large over time. At 90 days with active use, expect a few hundred MB in `~/.claude/projects/`. The knowledge graph itself stays compact — scout extracts the signal and discards the noise.
 
-## Git Tracking
+## External Backups (User-Managed)
 
-The `~/.knowledge-graph/` directory is initialized as a git repository. The server auto-commits changes on stop (throttled to once per 10 minutes).
+The plugin does not include a backup scheduler. For versioned history or off-machine copies, set one up externally. Two options:
+
+### Git
+
+Simple, no extra tools. Good for occasional manual snapshots.
 
 ```bash
-# Manual commit
-kg-memory commit
-
-# View history
-cd ~/.knowledge-graph && git log --oneline
+cd ~/.knowledge-graph
+git init
+echo "*.prev" >> .gitignore
+echo "*.tmp" >> .gitignore
+git add -A && git commit -m "initial"
 ```
 
-This provides version history for all graph data across all projects.
+Commit on demand, or add a cron job to do it periodically. Not ideal for high-frequency snapshots — every tool call mutates the JSON, so automated hourly commits produce noisy diffs and large history quickly.
+
+### Borg
+
+Better fit for frequently-changing data. Deduplication means hourly snapshots of mostly-unchanged JSON files cost almost nothing.
+
+```bash
+# Initialize archive (once)
+borg init --encryption=none ~/.knowledge-graph-borg
+```
+
+Add to crontab (`crontab -e`):
+
+```
+0 * * * * borg create --stats ~/.knowledge-graph-borg::'{now}' ~/.knowledge-graph
+0 2 * * * borg prune ~/.knowledge-graph-borg --keep-hourly=24 --keep-daily=7 --keep-weekly=4
+```
+
+Point-in-time restore:
+
+```bash
+# List available archives
+borg list ~/.knowledge-graph-borg
+
+# Extract a specific archive (adjust strip count to your path depth)
+cd / && borg extract ~/.knowledge-graph-borg::2026-05-17T03:00
+```
 
 ## Manual Editing
 

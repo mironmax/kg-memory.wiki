@@ -71,7 +71,7 @@ See [[Design Decisions]] for the full comparison.
 | [[Knowledge Graph API]] | All MCP tools with inputs, outputs, examples |
 | [[Skills Reference]] | Scout, extract, memory skills — when and how to use |
 | [[Visual Editor]] | Setup, features, limitations |
-| [[Data and Backup]] | File locations, backup tiers, recovery, git sharing |
+| [[Data and Backup]] | File locations, crash protection, recovery, git/borg setup |
 | [[Configuration]] | Environment variables, defaults, what's tunable |
 | [[Design Decisions]] | Why JSON, why stateless HTTP, why compress-on-entry |
 
