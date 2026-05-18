@@ -51,11 +51,20 @@ These skills guide Claude's memory behavior automatically. Their **descriptions*
 
 **Key rules it carries:**
 - Garden rhythm: water (after each task, glance at recent nodes), prune (merge/compress when dense), fertilize (connect nodes when used)
+- Gist hygiene: every pass checks all gists against the current kg-capture standard — old nodes not exempt
+- Notes hygiene: notes accumulate silently as a changelog; rewrite (not just append) when a node has 3+ touches or notes contain contradictions — collapse to current truth only
 - After capture: ask if adjacent nodes need updating or if this is a duplicate
 - Reactive: spinning wheels → kg_search; user correction → update stale node; deja vu → check graph first
 - Archived nodes are memory traces — leave them alone unless content is factually wrong
 
-**When invoked as `/skill kg-maintain`:** reads graph health, prunes if large (merge duplicates, tighten verbose gists), fertilizes after pruning (connect clarified nodes), reports what changed.
+**When invoked as `/skill kg-maintain`:** runs a focused pass in order:
+1. Scans all gists against the current kg-capture standard — tightens any exceeding it, regardless of graph size or node age
+2. Spot-checks notes on recently-touched nodes — rewrites any that have grown into a changelog or contain contradictions (collapses to current truth)
+3. Prunes if graph is large: merges duplicates, splits oversized nodes, removes stale touches
+4. Fertilizes after pruning: connects nodes clarified during pruning, adds missing edges
+5. Reports what changed: nodes merged/split, gists tightened, edges added
+
+Key distinction: gist and notes hygiene run **always** (steps 1–2), not only when the graph is large.
 
 ## User-Invocable Skills
 

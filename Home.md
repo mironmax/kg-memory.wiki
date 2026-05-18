@@ -79,4 +79,4 @@ See [[Design Decisions]] for the full comparison.
 
 ## Version
 
-Current: **0.9.3**
+Current: **0.9.8**
