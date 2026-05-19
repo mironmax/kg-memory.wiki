@@ -90,15 +90,17 @@ All operations go through the shared in-memory store. Write-through ensures disk
 Compaction runs in two passes after every write:
 
 **Pass 1 — Archive** (when active graph exceeds token limit):
-1. Score each eligible node using three percentile-ranked signals:
-   - **Recency** — When was it last updated?
-   - **Connectedness** — How many edges + touches does it have?
-   - **Richness** — How much content (gist + notes length)?
-2. **Final score** = `0.25 × recency + 0.50 × connectedness + 0.25 × richness` (weighted sum of percentiles)
+1. Score each eligible node using two percentile-ranked signals:
+   - **Recency** — `max(last_write_ts, last_read_ts)`. Reading a node via `kg_read(id)` refreshes its recency.
+   - **Connectedness** — Weighted in/out edges to active nodes only: `in_degree × 0.66 + out_degree × 0.33`. Edges to archived/orphaned nodes don't count.
+2. **Final score** = `0.33 × recency + 0.66 × connectedness` (weighted sum of percentiles)
 3. Archive lowest-scoring nodes until graph is under `COMPACTION_TARGET_RATIO` of the token limit
-4. **Grace period** — Nodes updated recently are never archived (see `KG_GRACE_PERIOD_DAYS`)
+4. **Grace period** — Nodes created recently are never archived (see `KG_GRACE_PERIOD_DAYS`). Grace is based on creation time only — updates and reads do not reset it.
 
 Archived nodes get `_archived: true`. Their edges remain visible as **memory traces**. Use `kg_read(cwd, id)` to promote them back to active.
+
+**Pass 1b — Resurrection** (runs after archiving):
+Re-scores archived + active nodes together. If any pre-existing archived node outscores a just-archived node by ≥0.05, they swap — the better-scoring archived node is restored to active. This ensures archiving history doesn't permanently strand nodes that became well-connected after the fact.
 
 **Pass 2 — Orphan** (when archived section exceeds 30% of token budget):
 1. Count archived nodes — each costs ~5 tokens as an ID line in `kg_read` output

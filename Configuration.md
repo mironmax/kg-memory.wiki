@@ -8,7 +8,7 @@ Set these before starting the server, or in the systemd service file.
 |----------|---------|-------------|
 | `KG_MAX_TOKENS` | `4000` | Token limit per graph level before compaction. Two graphs ≈ 32K chars, safe under Claude Code's 50K tool output limit. |
 | `KG_ORPHAN_GRACE_DAYS` | see `constants.py` | Days before orphaned archived nodes are permanently deleted |
-| `KG_GRACE_PERIOD_DAYS` | see `constants.py` | Days after last update before a node becomes eligible for archival |
+| `KG_GRACE_PERIOD_DAYS` | see `constants.py` | Days after node creation before it becomes eligible for archival. Updates and reads do not reset this. |
 | `KG_STORAGE_ROOT` | `~/.knowledge-graph` | Root directory for all graph data (centralized storage) |
 | `KG_HTTP_PORT` | `8765` | Server port |
 | `KG_HTTP_HOST` | `127.0.0.1` | Server host binding |
@@ -50,7 +50,7 @@ export KG_ORPHAN_GRACE_DAYS=60
 | Token estimation: base per node | 20 tokens | Rough overhead for JSON structure |
 | Token estimation: chars per token | 4 | Standard approximation |
 | Token estimation: per edge | 15 tokens | Rough overhead |
-| Scoring formula | `0.25×recency + 0.50×connectedness + 0.25×richness` | Weighted sum of percentile ranks (not a product) |
+| Scoring formula | `0.33×recency + 0.66×connectedness` | Weighted sum of percentile ranks. Connectedness = in×0.66 + out×0.33, active edges only. |
 
 These are defined in `server/core/constants.py`. You can modify them if you clone/fork the code, but they're not exposed as env vars.
 

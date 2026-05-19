@@ -85,24 +85,41 @@ Edges pointing to archived nodes become memory traces — visible hints that rel
 
 ## Why Percentile Scoring for Compaction
 
-Nodes are scored for archival using: `recency_percentile × connectedness_percentile × richness_percentile`.
+Nodes are scored for archival using: `0.33 × recency_pct + 0.66 × connectedness_pct`.
 
 **Why percentiles instead of raw values:**
-- Raw values have different scales (seconds vs. edge count vs. character count)
+- Raw values have different scales (timestamps vs. edge counts)
 - Percentile ranking normalizes everything to 0.0–1.0
-- A node that's average on all three dimensions gets ~0.125 (0.5³)
-- A node that's bottom-10% on any dimension gets a very low score
-- Multiplication means you need to be decent on ALL dimensions to survive
+- A node that's average on both dimensions gets ~0.5
 
-**Why product, not weighted sum:**
-- Product penalizes weakness in any dimension (a node with 0 edges scores 0 regardless of recency)
-- Weighted sum would allow a very recent but isolated node to survive — that's usually not desirable
+**Why weighted sum, not product:**
+- Product would zero out a well-connected node with stale recency — unfair to durable foundational concepts
+- Weighted sum lets high connectedness compensate for low recency
+
+**Why connectedness is weighted 0.66:**
+- It's the most objective structural signal — how many active nodes depend on or reference this one
+- In-degree (others point here) weighted higher (×0.66) than out-degree (this points elsewhere, ×0.33): incoming edges indicate the node is a dependency; outgoing edges indicate it's a consumer
+- Only edges to currently active nodes count — edges to archived/orphaned nodes don't protect a node
+
+**Why richness was dropped:**
+- Content length is a proxy for effort, not value — a crisp 80-char gist is better than a verbose one
+- It rewarded verbosity and was easy to game
+
+**Why recency tracks reads, not just writes:**
+- `_last_read_ts` is stamped on every `kg_read(id=...)` call
+- A node that's frequently consulted but rarely rewritten stays fresh in the scorer
 
 ## Why a Grace Period Before Archival
 
-Newly created or updated nodes are protected from archival for a configurable period (see `KG_GRACE_PERIOD_DAYS`). This prevents the "capture then immediately archive" problem where compaction runs right after a batch of new nodes.
+Newly created nodes are protected from archival for a configurable period (see `KG_GRACE_PERIOD_DAYS`). This prevents the "capture then immediately archive" problem where compaction runs right after a batch of new nodes.
 
-The grace period gives knowledge time to accumulate connections (edges) that will protect it longer-term.
+The grace period is based on `_created_ts` only — subsequent updates and reads do not reset it. The grace period gives knowledge time to accumulate connections (edges) that will protect it longer-term. Once the grace period expires, the node competes on its merits permanently.
+
+## Why Resurrection After Archiving
+
+When compaction archives a node, it may displace a node that was well-connected at archive time. If that archived node has since accumulated more edges than a newly-archived candidate, it deserves to come back.
+
+After each archiving pass, a resurrection pass re-scores archived and active nodes in a unified pool. Any pre-existing archived node that outscores a just-archived node by ≥0.05 is swapped back to active. The margin prevents thrashing on near-equal scores. Resurrection only runs during compaction (graph over limit) — not as a background promotion, which would allow well-connected old nodes to surface constantly.
 
 ## Why Disable Built-in Auto-Memory and Avoid Project CLAUDE.md Files
 
