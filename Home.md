@@ -49,7 +49,7 @@ Three memory approaches exist for Claude Code — each with a different philosop
 | **Storage** | Compressed insights (gist + notes) | Short markdown summaries | Verbatim transcripts, never summarized |
 | **Relationships** | First-class — explicit labeled edges | None | Implicit via spatial co-location |
 | **Architecture/code patterns** | Yes — core use case | Explicitly excluded | Yes |
-| **Auto-compaction** | Yes — scores by recency/connectedness/richness | No — manual curation | No — grows unbounded |
+| **Auto-compaction** | Yes — scores by recency/connectedness (+ resurrection pass) | No — manual curation | No — grows unbounded |
 | **Multi-session sync** | Yes — shared server + `kg_sync()` | No | No |
 | **Infrastructure** | Local Python server | Just files on disk | ChromaDB + SQLite |
 
@@ -79,4 +79,4 @@ See [[Design Decisions]] for the full comparison.
 
 ## Version
 
-Current: **0.9.8**
+Current: **0.9.9**

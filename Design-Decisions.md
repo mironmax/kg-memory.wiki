@@ -182,7 +182,7 @@ Three persistent memory systems exist for Claude Code. Understanding how they di
 |---|---|---|---|
 | Multi-session sync | Yes — shared server, `kg_sync()` for coordination | No | No |
 | Subagent support | Yes — shared server, sync after writes | No | No |
-| Compaction | Automatic — scores by recency/connectedness/richness | Manual — user/agent must update or delete | None — grows unbounded |
+| Compaction | Automatic — scores by recency/connectedness (+ resurrection pass) | Manual — user/agent must update or delete | None — grows unbounded |
 | Staleness handling | Recency factor in scoring; archived nodes preserved | Instructions say "verify before acting on memory" | No explicit mechanism |
 | Self-evolution | Explicitly designed — plugin captures improvements to its own approach | No | No |
 
