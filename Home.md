@@ -7,12 +7,15 @@ Gives Claude a persistent memory that survives across sessions — not flat note
 ```bash
 /plugin marketplace add mironmax/claudecode-plugins
 /plugin install knowledge-graph@maxim-plugins
-bash ~/.claude/plugins/knowledge-graph/install_command.sh
 ```
 
-Restart Claude Code. The setup script installs the `kg-memory` command and wires a memory hook that keeps the graph in focus across all sessions.
+Restart Claude Code. The plugin's bundled hook auto-loads on session start and keeps the graph in focus across all sessions.
 
-**Also do this:** disable built-in auto-memory — ⚙ Settings → Memory → toggle **Auto-memory off**. Without this, two memory systems run in parallel and write conflicting entries.
+**Also do this:**
+- Disable built-in auto-memory — ⚙ Settings → Memory → toggle **Auto-memory off**. Without this, two memory systems run in parallel and write conflicting entries.
+- Enable plugin auto-updates — `/plugin` → **Marketplaces** → `maxim-plugins` → **Enable auto-update**. Third-party marketplaces are off by default. See [[Installation#enable-auto-updates-recommended]].
+
+**Optional:** for `kg-memory` / `kg-visual` shell commands (manage the server from your terminal), see [[Installation]].
 
 See [[Installation]] for full setup, [[Skills Reference]] for usage, or browse the full wiki.
 
@@ -77,6 +80,3 @@ See [[Design Decisions]] for the full comparison.
 
 ---
 
-## Version
-
-Current: **0.9.9**

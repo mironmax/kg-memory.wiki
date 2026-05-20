@@ -1,8 +1,12 @@
 # Server Management
 
+The plugin's MCP server is a shared HTTP service on port 8765 used by all Claude Code sessions simultaneously. It is started manually (or by your init system) and stays running across sessions — not spawned per session.
+
+> **Heads up:** the optional `install_command.sh` step (one-time after `/plugin install`) is what creates the `kg-memory` and `kg-visual` shell commands referenced below. See [Installation → Optional shell commands](Installation#optional-kg-memory-and-kg-visual-shell-commands). Without it, you can still run the underlying scripts directly — see the "Without global commands" subsection.
+
 ## Commands
 
-After running `install_command.sh`, two commands are available globally:
+Once `install_command.sh` has been run, two commands are available globally:
 
 ### `kg-visual` — Visual Editor
 
@@ -18,8 +22,6 @@ The visual editor is optional — it's a browser-based graph explorer. The MCP s
 
 ### `kg-memory` — MCP Server
 
-After running `install_command.sh`, the `kg-memory` command is available globally:
-
 ```bash
 kg-memory start      # Start the server (detached via setsid)
 kg-memory stop       # Stop the server (SIGTERM with PID validation)
@@ -31,11 +33,14 @@ kg-memory commit     # Force git commit of ~/.knowledge-graph/
 kg-memory migrate    # Run legacy data migration
 ```
 
-**Alternative** (without global command):
+**Without global commands** (if you skipped the optional setup script):
+
 ```bash
-cd <plugin-install-dir>/server
-./manage_server.sh start
+"$(find ~/.claude/plugins/cache/maxim-plugins/knowledge-graph -name manage_server.sh | sort -V | tail -1)" start
+"$(find ~/.claude/plugins/cache/maxim-plugins/knowledge-graph -name manage_visual.sh | sort -V | tail -1)" start
 ```
+
+The path resolves to the current installed plugin version automatically.
 
 ## What Happens on Start
 
@@ -78,13 +83,15 @@ The server is safe to restart from within Claude Code sessions:
 
 ## File Locations
 
+`<plugin-dir>` below resolves to `~/.claude/plugins/cache/maxim-plugins/knowledge-graph/<version>/` — the version-stamped cache dir. You normally don't need to navigate there yourself; the commands above handle it.
+
 | File | Location |
 |------|----------|
 | Server script | `<plugin-dir>/server/mcp_streamable_server.py` |
 | PID file | `<plugin-dir>/server/.mcp_server.pid` |
 | Logs | `/tmp/mcp_server.log` |
 | Python venv | `<plugin-dir>/server/venv/` |
-| MCP config | `<plugin-dir>/.mcp.json` |
+| MCP config | `<plugin-dir>/.mcp.json` (don't edit — overwritten on update) |
 | Graph data | `~/.knowledge-graph/` |
 
 ## Systemd Service (Optional, Linux Only)
@@ -92,10 +99,10 @@ The server is safe to restart from within Claude Code sessions:
 For auto-start on boot and auto-restart on crashes:
 
 ```bash
-# Link service file
+# Copy service file (don't symlink — plugin cache path changes on update)
 mkdir -p ~/.config/systemd/user
-ln -s <plugin-dir>/server/memory-mcp.service \
-      ~/.config/systemd/user/
+cp "$(find ~/.claude/plugins/cache/maxim-plugins/knowledge-graph -name memory-mcp.service | sort -V | tail -1)" \
+   ~/.config/systemd/user/memory-mcp.service
 
 # Enable and start
 systemctl --user enable memory-mcp.service
@@ -108,7 +115,7 @@ systemctl --user status memory-mcp.service
 journalctl --user -u memory-mcp.service -f
 ```
 
-The service file configures all environment variables with sensible defaults.
+The service file configures all environment variables with sensible defaults. Re-run the `cp` after a plugin update only if the bundled unit file itself changed.
 
 ## Data Recovery
 
@@ -139,9 +146,9 @@ kg-memory start
 # Check logs for Python errors
 cat /tmp/mcp_server.log
 
-# Common: missing dependencies
-cd <plugin-dir>/server
-./venv/bin/pip install -r requirements.txt
+# Common: missing dependencies — reinstall the plugin to rebuild the venv
+# /plugin uninstall knowledge-graph@maxim-plugins
+# /plugin install knowledge-graph@maxim-plugins
 ```
 
 **Claude Code can't connect**
@@ -149,8 +156,8 @@ cd <plugin-dir>/server
 # Verify server is responding
 curl http://127.0.0.1:8765/health
 
-# Check MCP config
-cat <plugin-dir>/.mcp.json
+# Check MCP config (read-only — don't edit; clobbered on update)
+cat "$(find ~/.claude/plugins/cache/maxim-plugins/knowledge-graph -name .mcp.json | sort -V | tail -1)"
 # Should show: "url": "http://127.0.0.1:8765/"
 ```
 
