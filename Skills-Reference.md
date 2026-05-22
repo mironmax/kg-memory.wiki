@@ -1,15 +1,19 @@
 # Skills Reference
 
-The knowledge graph plugin uses two types of skills:
+The plugin ships six skills. All of their descriptions auto-load into Claude's context every session (the skill body itself loads on demand). Three are hidden-only (`user-invocable: false`); three are also user-invocable via `/skill <name>` for focused passes.
 
-- **Hidden skills** (`user-invocable: false`) — Descriptions automatically loaded into Claude's context every session. Carry behavioral rules. No user action needed.
-- **User-invocable skills** — Loaded via `/skill <name>` when needed for specific workflows.
-
-## Hidden Skills (Always Active)
-
-These skills guide Claude's memory behavior automatically. Their **descriptions** (~5.6K chars total) are always in context. Their full body content loads when Claude determines it's relevant.
+| Skill | Hidden? | User-invocable? |
+|---|---|---|
+| `kg-core` | yes | no |
+| `kg-capture` | yes | no |
+| `kg-recall` | yes | no |
+| `kg-maintain` | no | `/skill kg-maintain` |
+| `kg-scout` | no | `/skill kg-scout` |
+| `kg-extract` | no | `/skill kg-extract` |
 
 > **Note:** Claude Code enforces a per-skill description limit (currently 1,536 chars per skill). The global budget is set to 2% of context window via `skillListingBudgetFraction` in `~/.claude/settings.json` — raise this if descriptions are being truncated.
+
+## Hidden Skills (Auto-Load Only)
 
 ### `kg-core`
 
@@ -99,10 +103,10 @@ Key distinction: gist and notes hygiene run **always** (steps 1–2), not only w
 
 ### `/skill kg-extract`
 
-**What:** Maps a codebase's architecture into the project-level knowledge graph. Creates a navigable map of how the code fits together.
+**What:** Builds a two-tier navigation index in the project graph so future sessions can answer "should I read this file?" without opening it.
 
 **When to use:**
-- First session in a new project (bootstrap foundational nodes)
+- First session in a new project (bootstrap foundational Tier 1 nodes)
 - After major refactoring
 - Spare capacity at session end
 - User explicitly asks to map the codebase
@@ -111,31 +115,33 @@ Key distinction: gist and notes hygiene run **always** (steps 1–2), not only w
 
 1. Checks progress via `kg_progress(session_id, task_id="extract")`
 2. Surveys project structure (glob for config files, source dirs, entry points)
-3. Maps modules — cohesive units of functionality (aim for 5-20, not hundreds)
-4. Maps relationships via edges between modules, resources, entry points
+3. **Tier 1 — Subsystem pass:** maps 5-10 major bounded areas as `subsystem` nodes, connects them to resources and entry points
+4. **Tier 2 — Component pass (lazy):** as you explore an area during real work, add a `component` node covering the 1-5 tightly-related files. Never bulk-create Tier 2 upfront
 5. Saves progress via `kg_progress`
 
-**Node types used:**
-| Type | What | Example |
-|------|------|---------|
-| `module` | Cohesive functionality unit | service, package, feature |
-| `resource` | External/persistent state | database, cache, API |
-| `entry` | System invocation point | HTTP endpoint, CLI command |
-| `artifact` | File or directory | source file, config |
-| `contract` | Interface between modules | API schema, shared types |
+**Node types:**
+| Type | Tier | What it represents |
+|------|------|--------------------|
+| `subsystem` | 1 | Major bounded area (auth, payments, ingestion pipeline) |
+| `component` | 2 | Specific file cluster with a single clear responsibility |
+| `resource` | — | External state: database, cache, queue, third-party API |
+| `entry` | — | Invocation surface: HTTP route group, CLI command, cron, event |
+| `contract` | — | Shared interface: API schema, event type, shared types package |
 
-**Edge types used:**
+**Edge types:**
 | Edge | Meaning |
 |------|---------|
-| `contains` | File/dir implements this module |
-| `exposes` | Module provides this interface |
-| `consumes` | Module depends on this interface |
-| `persists` | Module reads/writes this resource |
-| `serves` | Module handles this entry point |
-| `calls` | Direct module dependency |
-| `configures` | Config affects behavior |
+| `calls` | Runtime dependency (A uses B) |
+| `persists` | Reads/writes a resource |
+| `serves` | Handles an entry point |
+| `exposes` | Provides a contract |
+| `consumes` | Depends on a contract |
+| `configures` | Config artifact affects behavior |
+| `guards` | Middleware/validation wrapping another component |
 
-**Key principle:** Sparse is better. 10 well-connected nodes beats 50 isolated ones.
+**Writing gists that enable skip decisions:** the skip signal comes from knowing what's *not* there. `"JWT issue/verify only — stateless, no DB calls, no session state"` enables a read/skip decision; `"Authentication module"` does not. Exclusions are often more useful than inclusions.
+
+**Key principle:** Sparse beats complete. 20 accurate nodes outperforms 50 approximate ones — noise degrades navigation.
 
 ## When NOT to Use Skills
 
@@ -148,18 +154,4 @@ Key distinction: gist and notes hygiene run **always** (steps 1–2), not only w
 
 All skill descriptions share a global budget: **2% of context window** (fallback: 16,000 characters). Each individual skill description is also hard-capped at **1,536 characters** — content beyond this is silently truncated by Claude Code.
 
-Current usage:
-
-| Skill | Chars | Type |
-|---|---|---|
-| kg-core | ~1,991 | Hidden |
-| kg-capture | ~1,715 | Hidden |
-| kg-recall | ~1,884 | Hidden |
-| kg-maintain | ~2,268 | Hidden + User-invocable |
-| kg-scout | ~70 | User-invocable |
-| kg-extract | ~50 | User-invocable |
-| **Total** | **~7,978** | |
-
-Budget is `skillListingBudgetFraction × context_window`. At 2% of 200K = 4,000 chars — if you're hitting limits, raise the fraction in `~/.claude/settings.json`.
-
-Run `/context` in Claude Code to verify skills are loaded and check for budget warnings.
+Exact char counts drift with each edit; check the YAML frontmatter `description:` blocks in `skills/<name>/SKILL.md` for the current size. Run `/context` in Claude Code to see what's loaded and whether the budget is being hit. If descriptions are being truncated, raise `skillListingBudgetFraction` in `~/.claude/settings.json`.

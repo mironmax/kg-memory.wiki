@@ -30,7 +30,7 @@ The previous iteration had sophisticated retrieval: inverted indexes, TF-IDF sco
 **Current approach:**
 - The LLM compresses knowledge at capture time — it's best at distillation during creation, not during search
 - Store only what truly matters (curated by AI)
-- Load the entire active graph into context every session (~3000 tokens)
+- Load the entire active graph into context every session (~4000 tokens per level, configurable via `KG_MAX_TOKENS`)
 - No query language, no retrieval algorithms — just `kg_read()` → full context
 
 **Why this scales:** Auto-compaction keeps the active graph under the token limit. Archived nodes stay on disk with memory traces (edges) pointing to them. When needed, `kg_read(cwd, id)` retrieves their full content and promotes them back to active.
@@ -53,7 +53,7 @@ Claude Code's MCP client simply doesn't preserve session IDs between requests. T
 
 **Current approach:**
 - Stateless HTTP: each MCP request is independent
-- Session tracking done at application level (`kg_register_session` returns a session_id that Claude passes back in tool arguments)
+- Session tracking done at application level — the first `kg_read(cwd)` call registers a session and returns a `session_id` that Claude passes back in subsequent tool arguments (the old standalone `kg_register_session` tool was absorbed into `kg_read` in 0.9.0)
 - WebSocket exists separately for the visual editor (browser clients handle it natively)
 
 **Two transports coexist:**
@@ -138,7 +138,7 @@ The first iteration used Gemini embeddings (3072-dimensional vectors) for semant
 1. **Cost per write** — External API call for every memory operation
 2. **Latency** — Network round-trip for embedding generation
 3. **Marginal value** — Semantic similarity doesn't reliably surface "important" knowledge. A node about Docker networking and a node about container orchestration are semantically similar, but that doesn't mean both are relevant to the current task.
-4. **The active graph is small** — At 3000 tokens, Claude can scan the entire thing in milliseconds. No retrieval algorithm needed.
+4. **The active graph is small** — At ~4000 tokens per level, Claude can scan the entire thing in milliseconds. No retrieval algorithm needed.
 
 For larger graphs (10k+ tokens), embeddings might become valuable again. But at current scale, direct loading beats semantic search.
 

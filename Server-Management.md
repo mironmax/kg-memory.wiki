@@ -29,8 +29,7 @@ kg-memory stop-port  # Stop by finding process on port (fallback)
 kg-memory restart    # Stop + start (safe from within Claude Code)
 kg-memory status     # Check PID + hit /health endpoint
 kg-memory logs       # tail -f /tmp/mcp_server.log
-kg-memory commit     # Force git commit of ~/.knowledge-graph/
-kg-memory migrate    # Run legacy data migration
+kg-memory commit     # Force git commit of ~/.knowledge-graph/ (only if you've git-init'd it)
 ```
 
 **Without global commands** (if you skipped the optional setup script):
@@ -75,7 +74,7 @@ The server is safe to restart from within Claude Code sessions:
 | `DELETE /api/nodes/{level}/{id}` | REST delete node |
 | `POST /api/edges` | REST create/update edge |
 | `DELETE /api/edges/{level}/{from}/{to}/{rel}` | REST delete edge |
-| `POST /api/nodes/{level}/{id}/recall` | REST recall archived node |
+| `GET /api/nodes/{level}/{id}` | REST read node (auto-promotes archived → active) |
 | `GET /api/progress/{task_id}` | REST get task progress |
 | `POST /api/progress` | REST set task progress |
 | `GET /api/sessions/{id}/stats` | REST session stats |
@@ -96,10 +95,12 @@ The server is safe to restart from within Claude Code sessions:
 
 ## Systemd Service (Optional, Linux Only)
 
-For auto-start on boot and auto-restart on crashes:
+For auto-start on boot and auto-restart on crashes. The bundled unit calls the `kg-memory` shim from `~/.local/bin/`, so it stays valid across plugin updates.
+
+**Prerequisite:** run `install_command.sh` once (see [Installation → Optional shell commands](Installation#optional-kg-memory-and-kg-visual-shell-commands)) so the shim exists.
 
 ```bash
-# Copy service file (don't symlink — plugin cache path changes on update)
+# Copy the unit file once
 mkdir -p ~/.config/systemd/user
 cp "$(find ~/.claude/plugins/cache/maxim-plugins/knowledge-graph -name memory-mcp.service | sort -V | tail -1)" \
    ~/.config/systemd/user/memory-mcp.service
@@ -115,7 +116,7 @@ systemctl --user status memory-mcp.service
 journalctl --user -u memory-mcp.service -f
 ```
 
-The service file configures all environment variables with sensible defaults. Re-run the `cp` after a plugin update only if the bundled unit file itself changed.
+Re-run the `cp` only when the unit definition itself changes. Environment variables for the server (port, log level, etc.) live in the unit's `Environment=` lines — edit your local copy at `~/.config/systemd/user/memory-mcp.service`, then `systemctl --user daemon-reload && systemctl --user restart memory-mcp.service`.
 
 ## Data Recovery
 

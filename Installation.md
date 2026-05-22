@@ -66,18 +66,18 @@ This gives scout a richer history to work with and lets you recover context from
 
 ## How It Works (No Setup Needed)
 
-The plugin includes 4 hidden skills (`user-invocable: false`) whose descriptions are automatically loaded into Claude's context every session:
+The plugin ships six skills. Their descriptions auto-load into Claude's context every session — three are hidden (auto-load only), three are also user-invocable via `/skill <name>`:
 
-| Hidden Skill | What it carries |
-|---|---|
-| `kg-core` | Session start protocol, memory-first principle, API reference |
-| `kg-capture` | Capture triggers, telegraphic encoding rules, edge-first thinking |
-| `kg-recall` | Proactive recall, three-tier state model, crumb-following |
-| `kg-maintain` | Garden rhythm (water/prune/fertilize), reactive triggers |
+| Skill | Role | What it carries |
+|---|---|---|
+| `kg-core` | Hidden (auto-load) | Session start protocol, memory-first principle, API reference |
+| `kg-capture` | Hidden (auto-load) | Capture triggers, telegraphic encoding rules, edge-first thinking |
+| `kg-recall` | Hidden (auto-load) | Proactive recall, three-tier state model, crumb-following |
+| `kg-maintain` | Auto-load + `/skill kg-maintain` | Garden rhythm (water/prune/fertilize), reactive triggers, focused maintenance pass |
+| `kg-scout` | Auto-load + `/skill kg-scout` | Tension-driven history mining from past sessions |
+| `kg-extract` | Auto-load + `/skill kg-extract` | Codebase architecture mapping into the project graph |
 
-Each description is under 1,536 chars — the per-skill hard limit enforced by Claude Code. Combined they use ~5.5K of the 16K skill description budget.
-
-The plugin also ships a `hooks/hooks.json` with a UserPromptSubmit hook (`hooks/kg-remind.sh`) that injects a random KG-related reminder before each user turn. Both the skills and the hook activate automatically when the plugin is enabled — no manual configuration required.
+Each description is under 1,536 chars — the per-skill hard limit enforced by Claude Code. The plugin also ships a `hooks/hooks.json` with a UserPromptSubmit hook (`hooks/kg-remind.sh`) that injects a random KG-related reminder before each user turn. All skills and the hook activate automatically when the plugin is enabled — no manual configuration required.
 
 ## Optional: `kg-memory` and `kg-visual` Shell Commands
 
@@ -129,7 +129,7 @@ kg-memory start   # if not already running
 curl http://127.0.0.1:8765/health
 ```
 
-In Claude Code, run `/context` and confirm the four hidden skills (`kg-core`, `kg-capture`, `kg-recall`, `kg-maintain`) appear under the plugin.
+In Claude Code, run `/context` and confirm the plugin's skills (`kg-core`, `kg-capture`, `kg-recall`, `kg-maintain`, `kg-scout`, `kg-extract`) appear under the plugin.
 
 ## Common Issues
 
@@ -149,7 +149,7 @@ In Claude Code, run `/context` and confirm the four hidden skills (`kg-core`, `k
 - Confirm the server is running: `curl http://127.0.0.1:8765/health`
 
 **Claude doesn't auto-load graph**
-- Check `/context` — hidden skills (`kg-core`, `kg-capture`, etc.) should appear.
+- Check `/context` — the plugin's skills (`kg-core`, `kg-capture`, etc.) should appear.
 - If skills are missing, the plugin may not be enabled: check `/plugin list`.
 - If the reminder hook isn't firing, run `/reload-plugins` once to pick up the bundled `hooks/hooks.json`.
 

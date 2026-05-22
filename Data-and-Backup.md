@@ -177,4 +177,4 @@ Typical graph sizes:
 - Medium project: 20-50 nodes, 30-80 edges, ~10-30 KB on disk
 - Active user graph after months: 30-100 nodes, ~15-50 KB on disk
 
-The 3000-token compaction limit keeps the active graph small. Archived nodes stay on disk but don't count toward the limit.
+The ~4000-token compaction limit per level (configurable via `KG_MAX_TOKENS`) keeps the active graph small. Archived nodes stay on disk but don't count toward the limit.

@@ -27,15 +27,17 @@ Returns a single node's full content (gist + notes + touches). If the node is ar
 
 ### `kg_search(query, session_id?)`
 
-Full-text search across node IDs, gists, notes, and touches. Searches both active and archived nodes in both user and project graphs.
+Full-text search across node IDs, gists, notes, and touches in both user and project graphs. Reaches all three tiers — active, archived, and orphaned — and flags orphaned results so they can be promoted via `kg_read(cwd, id)`.
+
+The query is tokenized on whitespace; each term is ranked across nodes by occurrence count and ranks are merged via Reciprocal Rank Fusion (RRF, k=60). Results from the user and project graphs are unified into a single ranking.
 
 **Parameters:**
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
-| `query` | string | Yes | Search term (case-insensitive substring match) |
-| `session_id` | string | No | Include to search project graph |
+| `query` | string | Yes | One or more terms (case-insensitive). Multiple terms are RRF-merged. |
+| `session_id` | string | No | If provided, scopes the project search to this session's project. Omitting it falls back to a best-effort search across all currently-loaded project graphs. |
 
-**Returns:** Matching nodes with their full content.
+**Returns:** Ranked list of records with `level`, `id`, `gist`, `notes`, `archived`, `orphaned`, and `score` fields — gist + notes, not the full node body. Use `kg_read(cwd, id)` to load a node's full content (and to promote it if archived/orphaned).
 
 **When to use:** Before creating nodes (check duplicates), when a problem feels familiar, locating nodes by topic.
 
