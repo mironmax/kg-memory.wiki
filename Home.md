@@ -26,7 +26,8 @@ See [[Installation]] for full setup, [[Skills Reference]] for usage, or browse t
 - You use Claude Code regularly across sessions
 - You find yourself re-explaining the same context, patterns, or decisions
 - You want Claude to remember your preferences and project quirks over time
-- You're comfortable running a local Python server
+
+A local Python server holds the memory — the plugin starts and manages it automatically; you just need Python 3.10+ installed.
 
 The value depends on how well Claude captures useful knowledge vs. noise — this improves as the graph matures.
 

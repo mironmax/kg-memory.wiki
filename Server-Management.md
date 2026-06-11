@@ -1,6 +1,6 @@
 # Server Management
 
-The plugin's MCP server is a shared HTTP service on port 8765 used by all Claude Code sessions simultaneously. It is started manually (or by your init system) and stays running across sessions — not spawned per session.
+The plugin's MCP server is a shared HTTP service on port 8765 used by all Claude Code sessions simultaneously. It stays running across sessions — not spawned per session. **You normally don't start it yourself:** a SessionStart hook health-checks it on every session and launches it in the background when down; the start script builds the Python environment automatically on first run (and after plugin updates, which install into a fresh directory). The hook only ever starts the server — it never stops or restarts one you're running. The commands below are for manual control.
 
 > **Heads up:** the optional `install_command.sh` step (one-time after `/plugin install`) is what creates the `kg-memory` and `kg-visual` shell commands referenced below. See [Installation → Optional shell commands](Installation#optional-kg-memory-and-kg-visual-shell-commands). Without it, you can still run the underlying scripts directly — see the "Without global commands" subsection.
 
@@ -46,12 +46,13 @@ The path resolves to the current installed plugin version automatically.
 ## What Happens on Start
 
 1. Script checks PID file — if server already running, exits
-2. Launches `mcp_streamable_server.py` via `setsid` (fully detached from calling process)
-3. PID written to `.mcp_server.pid`, process disowned from shell
-4. Waits for `/health` endpoint to respond (up to 10s)
-5. Server loads user graph from `~/.knowledge-graph/user.json`
-6. Starts background maintenance thread (compaction, refill, orphan pruning every 30s)
-7. Listens on `http://127.0.0.1:8765/`
+2. Builds the Python venv if missing (first run or post-update; one-time ~1 min)
+3. Launches `mcp_streamable_server.py` via `setsid` (fully detached from calling process)
+4. PID written to `.mcp_server.pid`, process disowned from shell
+5. Waits for `/health` endpoint to respond (up to 10s)
+6. Server loads user graph from `~/.knowledge-graph/user.json`
+7. Starts background maintenance thread (compaction, refill, orphan pruning every 30s)
+8. Listens on `http://127.0.0.1:8765/`
 
 ## Safe Restart
 

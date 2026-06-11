@@ -14,7 +14,9 @@
 # 4. Restart Claude Code
 ```
 
-**That's it.** The plugin ships hidden skills that auto-load behavioral rules into every session, plus a bundled `hooks/hooks.json` that registers a UserPromptSubmit hook on session start. No setup script, no `~/.claude/settings.json` edits, no version-stamped paths to remember.
+**That's it.** The plugin ships hidden skills that auto-load behavioral rules into every session, plus bundled hooks: a SessionStart hook that **starts the local memory server automatically** when it's down (the very first run also builds its Python environment, ~1 minute), and a UserPromptSubmit reminder hook. No setup script, no `~/.claude/settings.json` edits, no version-stamped paths to remember.
+
+> **First session note:** if the server was still warming up when your session connected, the `kg_*` tools may show as offline. Once the server is up (a few seconds; ~1 min on the very first run), run `/mcp`, select `plugin:knowledge-graph:kg`, and hit **Reconnect** — tools work immediately after. This only happens when a session starts while the server is down.
 
 > Already in a session and don't want to restart? Run `/reload-plugins` to activate everything immediately.
 
@@ -81,7 +83,9 @@ Each description is under 1,536 chars — the per-skill hard limit enforced by C
 
 ## Optional: `kg-memory` and `kg-visual` Shell Commands
 
-The plugin's MCP server is a shared HTTP service on port 8765 that should be started once and left running across sessions. Claude Code connects to it on each session start but does not launch it for you. If you want to manage the server from your terminal — start, stop, check status, view logs — install the helper commands:
+The plugin's MCP server is a shared HTTP service on port 8765, shared by all sessions. **It starts automatically** — a SessionStart hook health-checks it and launches it when down, and the start script builds its Python environment on first run. You don't need to manage it at all for normal use.
+
+If you want manual control from your terminal anyway — stop, restart, status, logs — install the helper commands:
 
 ```bash
 bash "$(find ~/.claude/plugins/cache/maxim-plugins/knowledge-graph -name install_command.sh | sort -V | tail -1)"
@@ -121,12 +125,12 @@ If you already have a `settings.json`, merge these into your existing `permissio
 ## Verify Installation
 
 ```bash
+# Server health check (the server auto-starts with your first session;
+# the very first run takes ~1 min to build its Python environment)
+curl http://127.0.0.1:8765/health
+
 # (Only if you installed the optional shell commands)
 kg-memory status
-kg-memory start   # if not already running
-
-# Server health check
-curl http://127.0.0.1:8765/health
 ```
 
 In Claude Code, run `/context` and confirm the plugin's skills (`kg-core`, `kg-capture`, `kg-recall`, `kg-maintain`, `kg-scout`, `kg-extract`) appear under the plugin.
@@ -138,10 +142,14 @@ In Claude Code, run `/context` and confirm the plugin's skills (`kg-core`, `kg-c
 - After running it, make sure `~/.local/bin` is in your `PATH`:
   `export PATH="$HOME/.local/bin:$PATH"` in your shell rc file.
 
+**kg_* tools offline even though the server is up**
+- This happens when a session starts while the server is down (e.g. the very first session, while the environment was still building): Claude Code's MCP connection went stale at startup.
+- Fix: run `/mcp`, select `plugin:knowledge-graph:kg`, hit **Reconnect**. Tools work immediately after.
+
 **Server won't start**
 - Check if port 8765 is already in use: `lsof -i :8765`
 - Check logs: `cat ~/.local/state/knowledge-graph/mcp_server.log`
-- The Python venv lives inside the plugin's cache dir; if it's broken, reinstall the plugin: `/plugin uninstall knowledge-graph@maxim-plugins` then `/plugin install knowledge-graph@maxim-plugins`.
+- The Python environment is built automatically on first start and rebuilt after plugin updates; if a dependency install failed (e.g. no network), the next start retries it. Running the start script in a terminal shows the full error output.
 
 **Tools not appearing in Claude Code**
 - Restart Claude Code (or run `/reload-plugins`) — plugins activate at session start.
