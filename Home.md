@@ -36,7 +36,7 @@ The value depends on how well Claude captures useful knowledge vs. noise — thi
 
 A local MCP server (Python/FastAPI, port 8765) stores a knowledge graph as JSON files at `~/.knowledge-graph/`. Two storage levels: **user** (cross-project wisdom) and **project** (codebase-specific). Claude reads and writes nodes and edges representing insights, patterns, and relationships.
 
-**Key mechanics:** In-memory graph with write-through persistence (every mutation saved immediately to disk). Auto-compaction uses a two-pass system: active nodes are archived when the graph exceeds 4000 tokens; archived nodes are orphaned when they exceed 30% of the token budget — orphaned nodes vanish from the graph view but remain searchable and can be chain-recalled. Multi-session aware — parallel Claude Code instances share the same server.
+**Key mechanics:** In-memory graph with write-through persistence (every mutation saved immediately to disk). Self-balancing memory: active nodes are archived when the graph exceeds 5000 tokens, and **refilled** — the highest-scored archived nodes promoted back automatically — whenever budget frees up; archived nodes are orphaned when they exceed 30% of the token budget. Orphaned nodes vanish from the graph view but remain searchable and can be chain-recalled. Multi-session aware — parallel Claude Code instances share the same server.
 
 **Stack:** Python, FastAPI, MCP over stateless HTTP, JSON file storage. No databases, no cloud, fully local.
 
@@ -74,7 +74,7 @@ See [[Design Decisions]] for the full comparison.
 | [[Knowledge Graph API]] | All MCP tools with inputs, outputs, examples |
 | [[Skills Reference]] | Scout, extract, memory skills — when and how to use |
 | [[Visual Editor]] | Setup, features, limitations |
-| [[Data and Backup]] | File locations, crash protection, recovery, git/borg setup |
+| [[Data and Backup]] | File locations, crash protection, recovery, git auto-commit setup |
 | [[Configuration]] | Environment variables, defaults, what's tunable |
 | [[Design Decisions]] | Why JSON, why stateless HTTP, why compress-on-entry |
 

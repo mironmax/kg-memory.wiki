@@ -30,7 +30,7 @@ The previous iteration had sophisticated retrieval: inverted indexes, TF-IDF sco
 **Current approach:**
 - The LLM compresses knowledge at capture time — it's best at distillation during creation, not during search
 - Store only what truly matters (curated by AI)
-- Load the entire active graph into context every session (~4000 tokens per level, configurable via `KG_MAX_TOKENS`)
+- Load the entire active graph into context every session (~5000 tokens per level, configurable via `KG_MAX_TOKENS`)
 - No query language, no retrieval algorithms — just `kg_read()` → full context
 
 **Why this scales:** Auto-compaction keeps the active graph under the token limit. Archived nodes stay on disk with memory traces (edges) pointing to them. When needed, `kg_read(cwd, id)` retrieves their full content and promotes them back to active.
@@ -99,7 +99,7 @@ Nodes are scored for archival using: `0.33 × recency_pct + 0.66 × connectednes
 **Why connectedness is weighted 0.66:**
 - It's the most objective structural signal — how many active nodes depend on or reference this one
 - In-degree (others point here) weighted higher (×0.66) than out-degree (this points elsewhere, ×0.33): incoming edges indicate the node is a dependency; outgoing edges indicate it's a consumer
-- Only edges to currently active nodes count — edges to archived/orphaned nodes don't protect a node
+- An edge to an active neighbour counts at full weight; an edge to an archived neighbour counts at 0.2 — reduced, but not zero, so a cluster that archived together isn't scored as fully disconnected and can be refilled. Edges to orphaned nodes count for nothing.
 
 **Why richness was dropped:**
 - Content length is a proxy for effort, not value — a crisp 80-char gist is better than a verbose one
@@ -119,7 +119,17 @@ The grace period is based on `_created_ts` only — subsequent updates and reads
 
 When compaction archives a node, it may displace a node that was well-connected at archive time. If that archived node has since accumulated more edges than a newly-archived candidate, it deserves to come back.
 
-After each archiving pass, a resurrection pass re-scores archived and active nodes in a unified pool. Any pre-existing archived node that outscores a just-archived node by ≥0.05 is swapped back to active. The margin prevents thrashing on near-equal scores. Resurrection only runs during compaction (graph over limit) — not as a background promotion, which would allow well-connected old nodes to surface constantly.
+After each archiving pass, a resurrection pass re-scores archived and active nodes in a unified pool. Any pre-existing archived node that outscores a just-archived node by ≥0.05 is swapped back to active. The margin prevents thrashing on near-equal scores.
+
+## Why Refill (Reverse Compaction)
+
+Archiving only ever moved knowledge *down*; the only way back up used to be an explicit `kg_read(cwd, id)`. In practice graphs settled far below budget with their most valuable knowledge stranded archived — headroom existed, but nothing used it.
+
+Refill is the symmetric pass: whenever the active graph sits below the fill ceiling (0.8 × limit), the highest-scored archived nodes are promoted back until the ceiling is reached. Three details matter:
+
+- **Single threshold.** Refill triggers below the same 0.8 ceiling it fills to. (An earlier design used a separate 0.6 trigger "for hysteresis" — that created a dead band where graphs at 0.6–0.8 of budget never refilled at all. The real no-thrash guarantee is the gap between the 0.8 ceiling and the 1.0 archive threshold, plus skipping refill on any tick that just archived.)
+- **Iterative re-scoring.** Promoting a node makes its edges live, which raises its archived neighbours' connectedness — so candidates are re-scored after every promotion. A dense cluster that archived together leads itself back: hub first, satellites re-rank to the top, satellites next.
+- **Skip, don't stop.** A top-scored candidate too large for the remaining headroom is set aside and smaller candidates behind it still promote — one oversized node can't block the whole pass.
 
 ## Why Disable Built-in Auto-Memory and Avoid Project CLAUDE.md Files
 
@@ -138,7 +148,7 @@ The first iteration used Gemini embeddings (3072-dimensional vectors) for semant
 1. **Cost per write** — External API call for every memory operation
 2. **Latency** — Network round-trip for embedding generation
 3. **Marginal value** — Semantic similarity doesn't reliably surface "important" knowledge. A node about Docker networking and a node about container orchestration are semantically similar, but that doesn't mean both are relevant to the current task.
-4. **The active graph is small** — At ~4000 tokens per level, Claude can scan the entire thing in milliseconds. No retrieval algorithm needed.
+4. **The active graph is small** — At ~5000 tokens per level, Claude can scan the entire thing in milliseconds. No retrieval algorithm needed.
 
 For larger graphs (10k+ tokens), embeddings might become valuable again. But at current scale, direct loading beats semantic search.
 

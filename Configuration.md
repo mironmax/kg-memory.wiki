@@ -6,7 +6,7 @@ Set these before starting the server, or in the systemd service file.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `KG_MAX_TOKENS` | `4000` | Token limit per graph level before compaction. Two graphs ≈ 32K chars, safe under Claude Code's 50K tool output limit. |
+| `KG_MAX_TOKENS` | `5000` | Token limit per graph level before compaction. Two graphs ≈ 40K chars, safe under Claude Code's 50K tool output limit. |
 | `KG_ORPHAN_GRACE_DAYS` | see `constants.py` | Days before orphaned archived nodes are permanently deleted |
 | `KG_GRACE_PERIOD_DAYS` | see `constants.py` | Days after node creation before it becomes eligible for archival. Updates and reads do not reset this. |
 | `KG_STORAGE_ROOT` | `~/.knowledge-graph` | Root directory for all graph data (centralized storage) |
@@ -18,12 +18,12 @@ Set these before starting the server, or in the systemd service file.
 
 **Example:**
 ```bash
-KG_MAX_TOKENS=5000 kg-memory start
+KG_MAX_TOKENS=6000 kg-memory start
 ```
 
 Or set them in your shell profile for persistence:
 ```bash
-export KG_MAX_TOKENS=5000
+export KG_MAX_TOKENS=6000
 export KG_ORPHAN_GRACE_DAYS=60
 ```
 
@@ -31,7 +31,7 @@ export KG_ORPHAN_GRACE_DAYS=60
 
 ### Tunable
 
-- **Token limit** (`KG_MAX_TOKENS`) — Higher means more active knowledge, but larger tool output. 4000 per graph is the recommended default — two graphs stay safely under Claude Code's 50K char tool output limit. Not recommended to raise further since nodes in the grace period can temporarily exceed the limit.
+- **Token limit** (`KG_MAX_TOKENS`) — Higher means more active knowledge, but larger tool output. 5000 per graph is the recommended default — two graphs stay safely under Claude Code's 50K char tool output limit. Not recommended to raise much further since nodes in the grace period can temporarily exceed the limit.
 - **Storage root** (`KG_STORAGE_ROOT`) — Override where all graph data is stored. Default is `~/.knowledge-graph/`.
 - **Grace periods** — How long before nodes can be archived or orphans deleted. Longer = more disk usage, shorter = more aggressive cleanup.
 - **Log level** — Set to `DEBUG` for troubleshooting, `WARNING` for quiet operation.
@@ -45,12 +45,13 @@ export KG_ORPHAN_GRACE_DAYS=60
 | Sessions path | `~/.knowledge-graph/sessions.json` | Central session tracking |
 | Session TTL | 24 hours | Sessions expire after inactivity |
 | Session ID length | 8 hex chars | Short enough for tool args |
-| Compaction target ratio | see `constants.py` | After compaction, aim for this fraction of the token limit |
+| Compaction target ratio | 0.8 | Archiving compacts down to this fraction of the limit; refill fills back up to the same ceiling |
 | Archived budget ratio | 0.30 | Max fraction of max_tokens that archived IDs may occupy before orphaning |
+| Archived-edge weight | 0.2 | Connectedness weight of an edge to an archived neighbour (active = 1.0, orphaned = 0) |
 | Token estimation: base per node | 20 tokens | Rough overhead for JSON structure |
 | Token estimation: chars per token | 4 | Standard approximation |
-| Token estimation: per edge | 15 tokens | Rough overhead |
-| Scoring formula | `0.33×recency + 0.66×connectedness` | Weighted sum of percentile ranks. Connectedness = in×0.66 + out×0.33, active edges only. |
+| Token estimation: per edge | 15 tokens | Only live edges (≥1 active/artifact endpoint) are charged |
+| Scoring formula | `0.33×recency + 0.66×connectedness` | Weighted sum of percentile ranks. Connectedness = in×0.66 + out×0.33. |
 
 These are defined in `server/core/constants.py`. You can modify them if you clone/fork the code, but they're not exposed as env vars.
 

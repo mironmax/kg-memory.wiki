@@ -9,7 +9,7 @@ All data is stored centrally in `~/.knowledge-graph/`. The files are plain JSON,
 | User graph | `~/.knowledge-graph/user.json` | Global, all projects |
 | Project graphs | `~/.knowledge-graph/projects/<slug>/graph.json` | Per-project |
 | Sessions | `~/.knowledge-graph/sessions.json` | Active session tracking |
-| Server logs | `/tmp/mcp_server.log` | Ephemeral |
+| Server logs | `~/.local/state/knowledge-graph/mcp_server.log` | Ephemeral |
 | Server PID | `...server/.mcp_server.pid` | Runtime |
 
 The `<slug>` is derived from the project directory name (last path component). For example, `/home/user/DevProj/my-app` → `my-app`.
@@ -73,6 +73,8 @@ Every save keeps one rolling copy of the previous good state as `<file>.prev`. T
 
 ## Recovery
 
+From the rolling `.prev` backup (one save back):
+
 ```bash
 # Restore previous state (user graph)
 cp ~/.knowledge-graph/user.json.prev ~/.knowledge-graph/user.json
@@ -80,6 +82,14 @@ cp ~/.knowledge-graph/user.json.prev ~/.knowledge-graph/user.json
 # Restore previous state (project graph)
 cp ~/.knowledge-graph/projects/<slug>/graph.json.prev \
    ~/.knowledge-graph/projects/<slug>/graph.json
+```
+
+From git history (if you set up [versioned history](#versioned-history-recommended-git) — any point in time):
+
+```bash
+cd ~/.knowledge-graph
+git log --oneline user.json          # find the commit you want
+git checkout <commit> -- user.json   # restore that version
 ```
 
 After restoring, restart the MCP server (or start a new Claude Code session) to reload from disk.
@@ -115,49 +125,31 @@ You can also use `/config` in Claude Code's interactive REPL to set this via the
 
 > **Note:** Session files can grow large over time. At 90 days with active use, expect a few hundred MB in `~/.claude/projects/`. The knowledge graph itself stays compact — scout extracts the signal and discards the noise.
 
-## External Backups (User-Managed)
+## Versioned History (Recommended: Git)
 
-The plugin does not include a backup scheduler. For versioned history or off-machine copies, set one up externally. Two options:
+The `.prev` backup holds exactly one previous state — it cannot undo "I deleted a node yesterday and only noticed today." For real history, **use git**. The plugin has built-in support: if `~/.knowledge-graph` is a git repository, the `kg-memory` script **auto-commits all changes on every `stop` / `restart`** (throttled to once per 10 minutes), and `kg-memory commit` forces a commit at any time.
 
-### Git
-
-Simple, no extra tools. Good for occasional manual snapshots.
+Setup is one-time:
 
 ```bash
 cd ~/.knowledge-graph
 git init
-echo "*.prev" >> .gitignore
-echo "*.tmp" >> .gitignore
+printf '*.prev\n*.tmp\n' >> .gitignore
 git add -A && git commit -m "initial"
 ```
 
-Commit on demand, or add a cron job to do it periodically. Not ideal for high-frequency snapshots — every tool call mutates the JSON, so automated hourly commits produce noisy diffs and large history quickly.
-
-### Borg
-
-Better fit for frequently-changing data. Deduplication means hourly snapshots of mostly-unchanged JSON files cost almost nothing.
-
-```bash
-# Initialize archive (once)
-borg init --encryption=none ~/.knowledge-graph-borg
-```
-
-Add to crontab (`crontab -e`):
+That's it — from now on the server commits for you. If your server runs continuously (systemd) and rarely stops, add a periodic commit:
 
 ```
-0 * * * * borg create --stats ~/.knowledge-graph-borg::'{now}' ~/.knowledge-graph
-0 2 * * * borg prune ~/.knowledge-graph-borg --keep-hourly=24 --keep-daily=7 --keep-weekly=4
+# crontab -e
+0 * * * * ~/.local/bin/kg-memory commit
 ```
 
-Point-in-time restore:
+Why git is the right tool here: the graphs are small, human-readable JSON, so diffs are *meaningful* — `git log -p user.json` answers "what changed in my memory this week," and recovering a single node is a `git checkout <commit> -- <file>` away. No new tools, no opaque archives.
 
-```bash
-# List available archives
-borg list ~/.knowledge-graph-borg
+### Alternatives
 
-# Extract a specific archive (adjust strip count to your path depth)
-cd / && borg extract ~/.knowledge-graph-borg::2026-05-17T03:00
-```
+The data is plain JSON in one directory, so any file backup tool works as an additional or off-machine layer — Borg, restic, rsync, your existing backup system. These complement git (independent second copy) rather than replace it (no readable diffs, coarser granularity).
 
 ## Manual Editing
 
@@ -177,4 +169,4 @@ Typical graph sizes:
 - Medium project: 20-50 nodes, 30-80 edges, ~10-30 KB on disk
 - Active user graph after months: 30-100 nodes, ~15-50 KB on disk
 
-The ~4000-token compaction limit per level (configurable via `KG_MAX_TOKENS`) keeps the active graph small. Archived nodes stay on disk but don't count toward the limit.
+The 5000-token compaction limit per level (configurable via `KG_MAX_TOKENS`) keeps the active graph small. Archived nodes stay on disk and cost only a small ID-anchor toward the limit.

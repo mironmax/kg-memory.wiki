@@ -28,7 +28,7 @@ kg-memory stop       # Stop the server (SIGTERM with PID validation)
 kg-memory stop-port  # Stop by finding process on port (fallback)
 kg-memory restart    # Stop + start (safe from within Claude Code)
 kg-memory status     # Check PID + hit /health endpoint
-kg-memory logs       # tail -f /tmp/mcp_server.log
+kg-memory logs       # tail -f ~/.local/state/knowledge-graph/mcp_server.log
 kg-memory commit     # Force git commit of ~/.knowledge-graph/ (only if you've git-init'd it)
 ```
 
@@ -41,16 +41,17 @@ kg-memory commit     # Force git commit of ~/.knowledge-graph/ (only if you've g
 
 The path resolves to the current installed plugin version automatically.
 
+**Git auto-commit:** if `~/.knowledge-graph` is a git repository, `stop` and `restart` automatically commit all graph changes (throttled to once per 10 minutes); `kg-memory commit` forces one anytime. See [Data and Backup → Versioned History](Data-and-Backup#versioned-history-recommended-git) for the one-time setup.
+
 ## What Happens on Start
 
 1. Script checks PID file — if server already running, exits
-2. Runs auto-migration if centralized storage is empty but legacy data exists
-3. Launches `mcp_streamable_server.py` via `setsid` (fully detached from calling process)
-4. PID written to `.mcp_server.pid`, process disowned from shell
-5. Waits for `/health` endpoint to respond (up to 10s)
-6. Server loads user graph from `~/.knowledge-graph/user.json`
-7. Starts background maintenance thread (compaction, orphan pruning every 30s)
-8. Listens on `http://127.0.0.1:8765/`
+2. Launches `mcp_streamable_server.py` via `setsid` (fully detached from calling process)
+3. PID written to `.mcp_server.pid`, process disowned from shell
+4. Waits for `/health` endpoint to respond (up to 10s)
+5. Server loads user graph from `~/.knowledge-graph/user.json`
+6. Starts background maintenance thread (compaction, refill, orphan pruning every 30s)
+7. Listens on `http://127.0.0.1:8765/`
 
 ## Safe Restart
 
@@ -80,6 +81,8 @@ The server is safe to restart from within Claude Code sessions:
 | `GET /api/sessions/{id}/stats` | REST session stats |
 | `WS /ws` | WebSocket for visual editor real-time updates |
 
+All endpoints require a local `Host` header (`localhost` / `127.0.0.1` / `::1`); other hosts get `421` — this closes the DNS-rebinding route around CORS. WebSocket upgrades additionally require a local (or absent) `Origin`. There is no authentication beyond that: the trust boundary is processes on your machine — see [SECURITY.md](https://github.com/mironmax/claudecode-plugins/blob/main/SECURITY.md).
+
 ## File Locations
 
 `<plugin-dir>` below resolves to `~/.claude/plugins/cache/maxim-plugins/knowledge-graph/<version>/` — the version-stamped cache dir. You normally don't need to navigate there yourself; the commands above handle it.
@@ -88,7 +91,7 @@ The server is safe to restart from within Claude Code sessions:
 |------|----------|
 | Server script | `<plugin-dir>/server/mcp_streamable_server.py` |
 | PID file | `<plugin-dir>/server/.mcp_server.pid` |
-| Logs | `/tmp/mcp_server.log` |
+| Logs | `~/.local/state/knowledge-graph/mcp_server.log` |
 | Python venv | `<plugin-dir>/server/venv/` |
 | MCP config | `<plugin-dir>/.mcp.json` (don't edit — overwritten on update) |
 | Graph data | `~/.knowledge-graph/` |
@@ -145,7 +148,7 @@ kg-memory start
 **Server crashes on start**
 ```bash
 # Check logs for Python errors
-cat /tmp/mcp_server.log
+cat ~/.local/state/knowledge-graph/mcp_server.log
 
 # Common: missing dependencies — reinstall the plugin to rebuild the venv
 # /plugin uninstall knowledge-graph@maxim-plugins

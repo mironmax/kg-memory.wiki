@@ -140,7 +140,7 @@ In Claude Code, run `/context` and confirm the plugin's skills (`kg-core`, `kg-c
 
 **Server won't start**
 - Check if port 8765 is already in use: `lsof -i :8765`
-- Check logs: `cat /tmp/mcp_server.log`
+- Check logs: `cat ~/.local/state/knowledge-graph/mcp_server.log`
 - The Python venv lives inside the plugin's cache dir; if it's broken, reinstall the plugin: `/plugin uninstall knowledge-graph@maxim-plugins` then `/plugin install knowledge-graph@maxim-plugins`.
 
 **Tools not appearing in Claude Code**
