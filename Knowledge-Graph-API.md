@@ -2,32 +2,36 @@
 
 All tools are exposed via MCP and called by Claude Code automatically. You don't call these directly — Claude does, guided by the hidden skill descriptions loaded at session start.
 
-## Tools (8 total)
+> **Memory usually arrives without any tool call at all** (0.9.17+): the SessionStart hook injects the rendered graph — including the `session_id` — into Claude's context before the first message. `kg_read` remains the fallback (server still warming up) and the API for node reads and re-reads.
 
-### `kg_read(cwd, id?, level?)`
+## Tools (9 total)
+
+### `kg_read(cwd?, session_id?, id?, ids?, level?)`
 
 The primary entry point. Two modes:
 
-**Mode 1: Full graph read (no `id`)**
-Initializes a session, loads both user and project graphs, returns all nodes (gist only) and edges, plus health stats. Returns a `session_id` for subsequent tool calls.
+**Mode 1: Full graph read (no `id`/`ids`)**
+Loads both user and project graphs: active nodes rendered in cluster order (related nodes together, hubs first) with their relationships indented beneath them, archived anchors, health stats. Each edge appears once, under its first-rendered endpoint. Output is guaranteed to fit inline. The first call (with `cwd`) initializes a session and returns its `session_id`.
 
-**Mode 2: Single node read (with `id`)**
-Returns a single node's full content (gist + notes + touches). If the node is archived, promotes it to active automatically.
+**Mode 2: Node read (with `id`, or `ids` for a batch)**
+Returns full content — gist + notes + touches + **all of the node's edges** (the crumbs to follow next) — as compact text. Archived/orphaned nodes are promoted to active. Batch several related nodes into one `ids=[...]` call instead of sequential single reads.
 
 **Parameters:**
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
-| `cwd` | string | Yes | Project root directory. Initializes session on first call. |
-| `id` | string | No | Node ID to read in full. Omit for full graph. |
+| `cwd` | string | First call only | Project root directory. Initializes the session. |
+| `session_id` | string | Later calls | From the first read (or the preloaded block). Reuses the session instead of minting one per read. |
+| `id` | string | No | Node ID to read in full. |
+| `ids` | string[] | No | Several node IDs to read in one call (batch crumb-following). |
 | `level` | string | No | Hint: `"user"` or `"project"`. If omitted, searches both. |
 
-**When it's called:** Start of every session (full graph), and whenever full node content is needed.
+**When it's called:** node reads throughout the session; full-graph only as fallback when no preloaded block exists.
 
 ---
 
 ### `kg_search(query, session_id?)`
 
-Full-text search across node IDs, gists, notes, and touches in both user and project graphs. Reaches all three tiers — active, archived, and orphaned — and flags orphaned results so they can be promoted via `kg_read(cwd, id)`.
+Full-text search across node IDs, gists, notes, and touches in both user and project graphs. Reaches all three tiers — active, archived, and orphaned — and flags orphaned results so they can be promoted via a node read.
 
 The query is tokenized on whitespace; each term is ranked across nodes by occurrence count and ranks are merged via Reciprocal Rank Fusion (RRF, k=60). Results from the user and project graphs are unified into a single ranking.
 
@@ -35,9 +39,12 @@ The query is tokenized on whitespace; each term is ranked across nodes by occurr
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
 | `query` | string | Yes | One or more terms (case-insensitive). Multiple terms are RRF-merged. |
-| `session_id` | string | No | If provided, scopes the project search to this session's project. Omitting it falls back to a best-effort search across all currently-loaded project graphs. |
+| `session_id` | string | No | Scopes the project search to this session's project **and enables seen-dedup**. Omitting it falls back to a best-effort search across all currently-loaded project graphs. |
 
-**Returns:** Ranked list of records with `level`, `id`, `gist`, `notes`, `archived`, `orphaned`, and `score` fields — gist + notes, not the full node body. Use `kg_read(cwd, id)` to load a node's full content (and to promote it if archived/orphaned).
+**Returns (compact text, capped at 10K chars):**
+- **Top 5 hits** with full treatment — notes included only for nodes the session hasn't already been shown (a *seen* hit renders as a one-line gist reminder; notes never re-dump — they stay one explicit node read away)
+- **Connections between the hits** — nodes on the shortest paths linking the top hits (id + gist) plus the path edges, so the results arrive with their relationships
+- **Remaining matches** as one-line `id: gist` entries
 
 **When to use:** Before creating nodes (check duplicates), when a problem feels familiar, locating nodes by topic.
 
@@ -117,6 +124,25 @@ Deletes a specific edge. All three identifiers (from, to, rel) must match exactl
 
 ---
 
+### `kg_useful(session_id, ids)`
+
+Marks the nodes that **actually helped** this session — explicit usefulness endorsement that feeds archival scoring (useful knowledge stays active longer). Called toward the **end** of a session, judged against real results rather than mid-flight promise.
+
+- Budget: 5 likes per session, one vote per node per session.
+- Each like lands as a decaying timestamp on the node (90-day half-life).
+- Reads deliberately do **not** feed this signal — a well-formed gist never needs the full read, so read-counting would reward the weakest gists.
+- A like is not a content write: node versions, recency, and sync state are untouched.
+
+**Parameters:**
+| Param | Type | Required | Description |
+|-------|------|----------|-------------|
+| `session_id` | string | Yes | From `kg_read`/preload |
+| `ids` | string[] | Yes | Node IDs that proved genuinely useful |
+
+**Returns:** accepted ids, per-id rejection reasons (already liked / budget exhausted / not found), and the remaining budget.
+
+---
+
 ### `kg_sync(session_id)`
 
 Gets changes made by other sessions since this session's last sync. Returns diff of nodes and edges modified by other sessions.
@@ -166,4 +192,5 @@ kg_progress(session_id="abc12345", task_id="scout")
 
 - **Node IDs:** kebab-case, descriptive, include domain hint. Good: `auth-token-refresh`. Bad: `refresh`.
 - **Edge relationships:** kebab-case verbs. Common: `depends-on`, `requires`, `implements`, `configures`, `persists`, `calls`, `related-to`.
-- **Touches/from/to:** Can be file paths (`src/auth/handler.py`) or node IDs — mixing is fine.
+- **Edges relate concepts; touches locate them.** Prefer node→node edges; a file important enough to relate to several concepts graduates to a component node. Touches work best as precise pointers with a semantic anchor: `config/prod.yaml:30-40 (upstream block)` — the next session reads 10 lines instead of the whole file.
+- **Cross-level edges are legitimate:** a project node may point up to a user-level node (`proj-decision --applies--> user-principle`). Store such edges in the **project** graph.

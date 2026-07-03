@@ -147,7 +147,7 @@ Key distinction: gist and notes hygiene run **always** (steps 1–2), not only w
 
 - **Mid-task** — Skills like scout and extract disrupt flow. Use them at session boundaries.
 - **Near rate limit** — Save capacity for actual work.
-- **Graph near token limit** — Compaction will archive newly mined content, defeating the purpose.
+- **Graph near its size budget** — Compaction will archive newly mined content, defeating the purpose.
 - **Small/simple projects** — Extract overhead exceeds value for trivial codebases.
 
 ## Skill Budget

@@ -5,9 +5,9 @@ A web-based D3.js graph visualization with read/write capabilities. Runs as a se
 ## Architecture
 
 ```
-Browser (localhost:3000)
+Browser (localhost:8766)
     │
-    ├── HTTP → Visual Editor (FastAPI, port 3000)
+    ├── HTTP → Visual Editor (FastAPI, port 8766)
     │              │
     │              ├── HTTP → MCP Server REST API (localhost:8765/api/*)
     │              │
@@ -26,7 +26,7 @@ kg-memory start   # start MCP server (if not running)
 kg-visual start   # start visual editor
 ```
 
-Opens at `http://localhost:3000`.
+Opens at `http://localhost:8766`.
 
 ### Management
 
@@ -121,7 +121,7 @@ The WebSocket path is `/ws` on the MCP server (port 8765), proxied through the E
 
 | Env Variable | Default | Description |
 |---|---|---|
-| `EDITOR_PORT` | `3000` | Visual editor port |
+| `EDITOR_PORT` | `8766` | Visual editor port |
 | `EDITOR_HOST` | `127.0.0.1` | Host binding |
 | `MCP_SERVER_URL` | `http://127.0.0.1:8765` | MCP server URL |
 

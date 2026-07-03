@@ -77,7 +77,7 @@ Edges can reference node IDs or file paths directly — you don't need a node fo
 
 ## Data Flow
 
-1. **Session starts** → Claude calls `kg_read(cwd)` which initializes the session and returns the full active graph (both levels) plus a `session_id`
+1. **Session starts** → the SessionStart hook preloads the rendered graph (both levels) plus a `session_id` into context before the first message — zero tool calls. If the server was still warming up, Claude falls back to calling `kg_read(cwd)` explicitly.
 2. **During work** → Claude calls `kg_put_node`/`kg_put_edge` to capture insights
 3. **Write-through** → Every mutation saves to disk immediately (atomic write: temp file + rename)
 4. **Background maintenance** → Periodic thread (30s) runs compaction and orphan pruning
@@ -89,15 +89,16 @@ All operations go through the shared in-memory store. Write-through ensures disk
 
 Maintenance runs after every write and on the periodic background tick. At most one of archive/refill acts per tick:
 
-**Pass 1 — Archive** (when active graph exceeds the token limit):
-1. Score each eligible node using two percentile-ranked signals:
-   - **Recency** — `max(last_write_ts, last_read_ts)`. Reading a node via `kg_read(id)` refreshes its recency.
+**Pass 1 — Archive** (when the active graph exceeds its character budget):
+1. Score each eligible node using three percentile-ranked signals:
+   - **Recency** — `max(last_write_ts, last_read_ts)`. Reading a node in full refreshes its recency.
    - **Connectedness** — Weighted in/out edges: `in_degree × 0.66 + out_degree × 0.33`. An edge to an **active** neighbour counts at full weight; an edge to an **archived** neighbour counts at 0.2 (so a cluster that archived together isn't scored as fully disconnected); edges to orphaned nodes count for nothing.
-2. **Final score** = `0.33 × recency + 0.66 × connectedness` (weighted sum of percentiles)
-3. Archive lowest-scoring nodes until graph is under `COMPACTION_TARGET_RATIO` (0.8) of the token limit
+   - **Usefulness** — decaying `kg_useful` endorsements (90-day half-life): at session wrap-up the agent marks up to 5 nodes that actually helped, judged against real results. Reads don't count — a good gist never needs the full read.
+2. **Final score** = `0.25 × recency + 0.40 × connectedness + 0.35 × usefulness` (tie-aware percentile ranks)
+3. Archive lowest-scoring nodes until graph is under `COMPACTION_TARGET_RATIO` (0.8) of the character budget
 4. **Grace period** — Nodes created recently are never archived (see `KG_GRACE_PERIOD_DAYS`). Grace is based on creation time only — updates and reads do not reset it.
 
-Archived nodes get `_archived: true`. Their edges remain visible as **memory traces** while the other endpoint is active. Use `kg_read(cwd, id)` to promote them back to active.
+Archived nodes get `_archived: true`. Their edges *to active nodes* remain visible as **memory traces** — strings you can pull. An edge between two archived nodes is hidden (you hold neither end), reappearing automatically once either end is promoted. Use `kg_read(session_id, id)` to promote a node back to active.
 
 **Pass 1b — Resurrection** (runs after archiving):
 Re-scores archived + active nodes together. If any pre-existing archived node outscores a just-archived node by ≥0.05, they swap — the better-scoring archived node is restored to active (bounded so a swap never pushes the graph back over the limit). This ensures archiving history doesn't permanently strand nodes that became well-connected after the fact.
@@ -105,36 +106,36 @@ Re-scores archived + active nodes together. If any pre-existing archived node ou
 **Pass 1r — Refill** (when the active graph sits *below* the fill ceiling):
 The reverse of archiving. Whenever active tokens are below `COMPACTION_TARGET_RATIO` (0.8) of the limit, the highest-scored archived nodes are promoted back to active until the ceiling is reached. Promotion is iterative — after each promotion the remaining candidates are re-scored, because the promoted node's edges just became live and raise its neighbours' connectedness. This lets a dense archived cluster lead itself back: pull the hub, its satellites re-rank to the top, pull them next. A candidate too large for the remaining headroom is skipped (it doesn't block smaller candidates behind it). Refill never runs on a tick that just archived, and the 0.8 ceiling sits safely below the 1.0 archive threshold — the two passes cannot thrash.
 
-**Pass 2 — Orphan** (when archived section exceeds 30% of token budget):
-1. Count archived nodes — each costs ~5 tokens as an ID line in `kg_read` output
-2. When archived tokens exceed `ARCHIVED_BUDGET_RATIO` (30%) of `max_tokens`, demote lowest-connectivity archived nodes to orphaned (`_orphaned_ts = now`)
+**Pass 2 — Orphan** (when the archived section exceeds 30% of the character budget):
+1. Measure archived anchor lines — each costs exactly its rendered ID line in `kg_read` output
+2. When archived chars exceed `ARCHIVED_BUDGET_RATIO` (30%) of the budget, demote lowest-connectivity archived nodes to orphaned (`_orphaned_ts = now`)
 3. Orphaned nodes are **invisible** in `kg_read` and `kg_sync` — they no longer consume context
 
 ## Three-Tier Node States
 
 | State | In `kg_read` | In `kg_search` | Recovery |
 |-------|-------------|----------------|---------|
-| **active** | gist visible | ✓ | — |
-| **archived** | ID visible; edges visible while the other endpoint is active | ✓ | `kg_read(cwd, id)` → promotes to active (refill also promotes automatically when budget allows) |
-| **orphaned** | invisible | ✓ flagged | search → `kg_read(cwd, id)` |
+| **active** | gist + its live edges visible | ✓ | — |
+| **archived** | ID + edges *to active nodes* visible | ✓ | `kg_read(session_id, id)` → promotes to active (refill also promotes automatically when budget allows) |
+| **orphaned** | invisible | ✓ flagged | search → `kg_read(session_id, id)` |
 
 **Chain rescue:** reading an archived node promotes it to active AND rescues any of its orphaned neighbors back to archived — their IDs and edges reappear as crumbs to follow.
 
 **Permanent deletion:** orphaned nodes with no recall after `KG_ORPHAN_GRACE_DAYS` (365 days) are permanently deleted from disk.
 
-## Token Estimation
+## Size Accounting (render == charge)
 
-The system estimates token cost to decide when to compact. The estimator charges **exactly what `kg_read` renders** (a single predicate, `edge_is_live`, drives both):
+The system measures **exact rendered characters** to decide when to compact — it builds the same render plan `kg_read` shows and measures those very lines, so the budget and the visible output can never disagree:
 
-| Component | Estimate |
-|-----------|----------|
-| Active node | 20 tokens base + 1 token per 4 chars of gist (notes are fetched on demand, not charged) |
-| Archived node | 5 tokens (its collapsed ID line) |
+| Component | Cost |
+|-----------|------|
+| Active node | its rendered `id: gist` line (notes/touches are on-demand, not charged) |
+| Archived node | its rendered ID "anchor" line |
 | Orphaned node | 0 (invisible) |
-| Live edge (≥1 active or file/artifact endpoint) | 15 tokens |
-| Edge between two archived nodes | 0 (suppressed from output, not charged) |
+| Live edge | its citation line, charged once (cited under its first-rendered endpoint) |
+| Archived–archived edge | 0 (suppressed — a string you can't pull) |
 
-These are rough estimates — the goal is keeping the active graph small enough to fit in Claude's context window without being wasteful.
+A single predicate, `core.utils.edge_is_live`, decides what counts as a live edge, and **both** the renderer and the estimator use it. The budgets are fixed by design (17,500 chars per level; 40,000 per read) — the arithmetic guarantees `kg_read` output always lands inline in Claude's context.
 
 ## Transport: Stateless HTTP
 

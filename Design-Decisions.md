@@ -30,10 +30,10 @@ The previous iteration had sophisticated retrieval: inverted indexes, TF-IDF sco
 **Current approach:**
 - The LLM compresses knowledge at capture time — it's best at distillation during creation, not during search
 - Store only what truly matters (curated by AI)
-- Load the entire active graph into context every session (~5000 tokens per level, configurable via `KG_MAX_TOKENS`)
+- Load the entire active graph into context every session — preloaded by the SessionStart hook, within a fixed exact-character budget (17,500 per level) that guarantees it always lands inline
 - No query language, no retrieval algorithms — just `kg_read()` → full context
 
-**Why this scales:** Auto-compaction keeps the active graph under the token limit. Archived nodes stay on disk with memory traces (edges) pointing to them. When needed, `kg_read(cwd, id)` retrieves their full content and promotes them back to active.
+**Why this scales:** Auto-compaction keeps the active graph under the character budget, and a reverse refill pass keeps it from sitting needlessly far *below* it. Archived nodes stay on disk with memory traces — edges to active nodes — pointing to them. When needed, `kg_read(session_id, id)` retrieves their full content and promotes them back to active.
 
 ## Why Stateless HTTP, Not SSE/WebSocket for MCP
 
@@ -81,7 +81,9 @@ You can create an edge like `src/auth.py --requires--> src/session.py` without c
 
 **Rationale:** Most file references don't need a node. A node is for capturing an insight or concept. The edge itself encodes the relationship. Creating a node for every file would bloat the graph with low-value entries.
 
-Edges pointing to archived nodes become memory traces — visible hints that related knowledge exists somewhere. This is a feature, not a bug.
+A file/artifact endpoint is treated as **always present** — you can open the file directly — so an edge from an active node to a file is always a live "string" and is always shown. (In practice, file references usually live in a node's `touches` list rather than as standalone edges, and `touches` travel with the node, surfaced only when you read it.)
+
+Edges from active nodes to archived nodes become memory traces — visible hints that related knowledge exists, ready to pull via `kg_read(session_id, id)`. An edge between two *archived* nodes is hidden (you hold neither end); it reappears the moment either end is promoted. This is a feature, not a bug.
 
 ## Why Percentile Scoring for Compaction
 
@@ -148,7 +150,7 @@ The first iteration used Gemini embeddings (3072-dimensional vectors) for semant
 1. **Cost per write** — External API call for every memory operation
 2. **Latency** — Network round-trip for embedding generation
 3. **Marginal value** — Semantic similarity doesn't reliably surface "important" knowledge. A node about Docker networking and a node about container orchestration are semantically similar, but that doesn't mean both are relevant to the current task.
-4. **The active graph is small** — At ~5000 tokens per level, Claude can scan the entire thing in milliseconds. No retrieval algorithm needed.
+4. **The active graph is small** — Within its fixed character budget, Claude scans the entire thing in milliseconds. No retrieval algorithm needed — and the format compounds with model capability: sharper models extract more from the same compressed gists and edges.
 
 For larger graphs (10k+ tokens), embeddings might become valuable again. But at current scale, direct loading beats semantic search.
 

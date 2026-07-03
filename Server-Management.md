@@ -11,7 +11,7 @@ Once `install_command.sh` has been run, two commands are available globally:
 ### `kg-visual` — Visual Editor
 
 ```bash
-kg-visual start     # Start visual editor at http://localhost:3000
+kg-visual start     # Start visual editor at http://localhost:8766
 kg-visual stop      # Stop the editor
 kg-visual restart   # Restart
 kg-visual status    # Check if running

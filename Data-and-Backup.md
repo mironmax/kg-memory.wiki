@@ -71,6 +71,31 @@ If the process crashes mid-write, the temp file is left behind and cleaned up on
 
 Every save keeps one rolling copy of the previous good state as `<file>.prev`. This covers crash/corruption recovery but not accidental deletion or longer-term history.
 
+## Self-Healing on Load
+
+> Introduced in 0.9.12.
+
+A node is meant to be stored as separate fields — a short `gist` headline plus a `notes` list. Rarely, a client serializes the *whole* node (gist + notes + surrounding tool-call markup) into the single `gist` string and leaves `notes` empty. Because every full-graph `kg_read` renders `id + gist`, those oversized gists can be 20–30× their intended size and dominate the size budget — which is why `kg_*` calls sometimes consumed a surprisingly large share of context.
+
+The server repairs this automatically, in two places:
+
+- **On write** — `kg_put_node` sanitizes incoming data before storing, so this corruption can no longer land.
+- **On load** — when a graph is first read from disk, any already-malformed nodes are healed and the repaired file is written back.
+
+Healing splits the real headline out and recovers the embedded `notes`/`touches` into their proper fields. It is **idempotent** (clean nodes are skipped, so re-running it is free) and **never overwrites data you supplied** — only fields left empty are backfilled.
+
+**What you'll see the first time you run 0.9.12:** the server log (`/tmp/mcp_server.log`) prints one line per repaired node, then a summary:
+
+```
+WARNING - Healed corrupt node 'some-node-id': gist 2013->482 chars, recovered 4 note(s)
+...
+INFO    - Healed 30 corrupt node(s) on load
+```
+
+This is expected and **one-time per graph** — the next load finds clean data and does nothing. After healing, affected nodes are smaller and their previously-hidden notes reappear in `kg_read(id)` and the visual editor.
+
+> **Before upgrading, take a snapshot.** Self-healing rewrites graph files on load. The usual `<file>.prev` rolling backup still applies, but a point-in-time backup (Git or Borg, below) is cheap insurance against any data-touching change. See [Recovery](#recovery) if you ever need to roll back.
+
 ## Recovery
 
 From the rolling `.prev` backup (one save back):
@@ -169,4 +194,4 @@ Typical graph sizes:
 - Medium project: 20-50 nodes, 30-80 edges, ~10-30 KB on disk
 - Active user graph after months: 30-100 nodes, ~15-50 KB on disk
 
-The 5000-token compaction limit per level (configurable via `KG_MAX_TOKENS`) keeps the active graph small. Archived nodes stay on disk and cost only a small ID-anchor toward the limit.
+The fixed compaction budget per level (17,500 exact rendered characters — not configurable by design) keeps the active graph small. Archived nodes stay on disk and cost only their anchor line.

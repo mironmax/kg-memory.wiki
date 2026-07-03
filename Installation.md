@@ -93,7 +93,7 @@ bash "$(find ~/.claude/plugins/cache/maxim-plugins/knowledge-graph -name install
 
 This symlinks two commands into `~/.local/bin/`:
 - `kg-memory {start,stop,status,restart,logs}` — manage the MCP server
-- `kg-visual {start,stop,status,restart,logs}` — manage the visual editor (browser UI on port 3000)
+- `kg-visual {start,stop,status,restart,logs}` — manage the visual editor (browser UI on port 8766)
 
 Make sure `~/.local/bin` is in your `PATH`. The script also cleans up the legacy UserPromptSubmit hook entry that older versions of the plugin wrote into `~/.claude/settings.json`, so it's safe to run on upgrades.
 

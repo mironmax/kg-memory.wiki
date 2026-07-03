@@ -37,7 +37,9 @@ The value depends on how well Claude captures useful knowledge vs. noise — thi
 
 A local MCP server (Python/FastAPI, port 8765) stores a knowledge graph as JSON files at `~/.knowledge-graph/`. Two storage levels: **user** (cross-project wisdom) and **project** (codebase-specific). Claude reads and writes nodes and edges representing insights, patterns, and relationships.
 
-**Key mechanics:** In-memory graph with write-through persistence (every mutation saved immediately to disk). Self-balancing memory: active nodes are archived when the graph exceeds 5000 tokens, and **refilled** — the highest-scored archived nodes promoted back automatically — whenever budget frees up; archived nodes are orphaned when they exceed 30% of the token budget. Orphaned nodes vanish from the graph view but remain searchable and can be chain-recalled. Multi-session aware — parallel Claude Code instances share the same server.
+**Memory arrives preloaded** (0.9.17+): a session-start hook injects the rendered graph into Claude's context before the first message — related nodes clustered together with their relationships beneath them, zero tool calls. The output is guaranteed to fit inline (exact-character budgets, fixed by design).
+
+**Key mechanics:** In-memory graph with write-through persistence (every mutation saved immediately to disk). Self-balancing memory within a fixed character budget (17,500 per level): active nodes are archived when the graph exceeds it, and **refilled** — the highest-scored archived nodes promoted back automatically — whenever budget frees up; long-unused archived nodes are orphaned when they exceed 30% of the budget. Orphaned nodes vanish from the graph view but remain searchable and can be chain-recalled. Archival scoring blends recency, connectedness, and **usefulness** — explicit `kg_useful` endorsements the agent gives at session wrap-up to the nodes that actually helped. Malformed nodes are healed automatically on load. Multi-session aware — parallel Claude Code instances share the same server.
 
 **Stack:** Python, FastAPI, MCP over stateless HTTP, JSON file storage. No databases, no cloud, fully local.
 
