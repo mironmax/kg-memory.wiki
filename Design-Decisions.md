@@ -30,7 +30,7 @@ The previous iteration had sophisticated retrieval: inverted indexes, TF-IDF sco
 **Current approach:**
 - The LLM compresses knowledge at capture time — it's best at distillation during creation, not during search
 - Store only what truly matters (curated by AI)
-- Load the entire active graph into context every session — preloaded by the SessionStart hook, within a fixed exact-character budget (17,500 per level) that guarantees it always lands inline
+- Preload a compact core into context every session — the SessionStart hook injects the top-scored nodes under a hard 10,000-char budget (hook context stays inline only to ~10K, measured; tool results tolerate ~50K). The loud `kg_read` renders the full graph within its own 40,000-char budget, collapsing preloaded gists to id-only anchors so nothing is rendered twice — two delivery channels, one render==charge doctrine
 - No query language, no retrieval algorithms — just `kg_read()` → full context
 
 **Why this scales:** Auto-compaction keeps the active graph under the character budget, and a reverse refill pass keeps it from sitting needlessly far *below* it. Archived nodes stay on disk with memory traces — edges to active nodes — pointing to them. When needed, `kg_read(session_id, id)` retrieves their full content and promotes them back to active.

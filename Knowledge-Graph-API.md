@@ -25,7 +25,7 @@ Returns full content — gist + notes + touches + **all of the node's edges** (t
 | `ids` | string[] | No | Several node IDs to read in one call (batch crumb-following). |
 | `level` | string | No | Hint: `"user"` or `"project"`. If omitted, searches both. |
 
-**When it's called:** node reads throughout the session; full-graph only as fallback when no preloaded block exists.
+**When it's called:** the loud full-graph read before substantive work (the preload is a compact core; this read renders the rest, showing preloaded gists as id-only anchors), and node reads throughout the session.
 
 ---
 

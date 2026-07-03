@@ -77,7 +77,7 @@ Edges can reference node IDs or file paths directly — you don't need a node fo
 
 ## Data Flow
 
-1. **Session starts** → the SessionStart hook preloads the rendered graph (both levels) plus a `session_id` into context before the first message — zero tool calls. If the server was still warming up, Claude falls back to calling `kg_read(cwd)` explicitly.
+1. **Session starts** → the SessionStart hook preloads a compact core (the top-scored nodes of both levels, ≤10K chars — the hook inline limit) plus a `session_id` into context before the first message — zero tool calls, and a user-visible one-liner confirms it. Before substantive work Claude makes the loud read — `kg_read(session_id)` — which renders the full graph without repeating the preloaded gists. If the server was still warming up, Claude falls back to calling `kg_read(cwd)` explicitly. Subagents never receive the preload; the main session puts the relevant gists or kg_* instructions in their dispatch prompts.
 2. **During work** → Claude calls `kg_put_node`/`kg_put_edge` to capture insights
 3. **Write-through** → Every mutation saves to disk immediately (atomic write: temp file + rename)
 4. **Background maintenance** → Periodic thread (30s) runs compaction and orphan pruning
