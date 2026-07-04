@@ -66,6 +66,30 @@ Add this to `~/.claude/settings.json` to extend the window to 90 days:
 
 This gives scout a richer history to work with and lets you recover context from older sessions when revisiting dormant projects. See [Data and Backup](Data-and-Backup#claude-code-session-history-retention) for more detail.
 
+## Recommended Companion Practices (CLAUDE.md)
+
+The plugin handles memory mechanics on its own — preload, full read, capture nudges all arrive via hooks and skills. Two practices sit *above* the mechanics, and they belong in your global `~/.claude/CLAUDE.md` where they shape every session's posture rather than any single tool call.
+
+Add a section like this:
+
+```markdown
+## Memory
+
+The Knowledge Graph holds accumulated context from past sessions. Reading it
+means operating with the full picture; capturing learnings while working —
+not after — pays off as higher-quality work in every later session.
+
+At the end of a work session, leave a "letter to future self" in devdocs/ops/
+(or the project's equivalent doc location). The KG stays lean — gists, edges,
+compressed facts. The letter holds the full narrative: what was done, what's
+broken, what to verify next, exact commands. A KG node references the file.
+A fresh session reads both in under a minute and continues without
+re-deriving anything. Once a later session has processed the letter, clean
+it up or carry what remains into the next one.
+```
+
+Why the split works: the graph is optimized for *scanning* — an agent orients across dozens of compressed facts in seconds, and archival scoring keeps that scan affordable as knowledge accumulates. A session handover is the opposite shape: one long, ordered narrative that only the very next session needs in full. Storing the narrative as a file and pointing a graph node at it gives each medium the job it's best at — and the combination gets stronger as models get better at following the pointer chain without being told.
+
 ## How It Works (No Setup Needed)
 
 The plugin ships six skills. Their descriptions auto-load into Claude's context every session — three are hidden (auto-load only), three are also user-invocable via `/skill <name>`:
