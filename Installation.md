@@ -14,7 +14,7 @@
 # 4. Restart Claude Code
 ```
 
-**That's it.** The plugin ships hidden skills that auto-load behavioral rules into every session, plus bundled hooks: a SessionStart hook that **starts the local memory server automatically** when it's down (the very first run also builds its Python environment, ~1 minute), and a UserPromptSubmit reminder hook. No setup script, no `~/.claude/settings.json` edits, no version-stamped paths to remember.
+**That's it.** The plugin ships hidden skills that auto-load behavioral rules into every session, plus bundled hooks: a SessionStart hook that **starts the local memory server automatically** when it's down (the very first run also builds its Python environment, ~1 minute) and preloads your memory into context, a UserPromptSubmit hook that surfaces memory matching each prompt, and a PostToolUse hook that nudges a capture when knowledge is being re-derived. No setup script, no `~/.claude/settings.json` edits, no version-stamped paths to remember.
 
 > **First session note:** if the server was still warming up when your session connected, the `kg_*` tools may show as offline. Once the server is up (a few seconds; ~1 min on the very first run), run `/mcp`, select `plugin:knowledge-graph:kg`, and hit **Reconnect** — tools work immediately after. This only happens when a session starts while the server is down.
 
@@ -92,18 +92,19 @@ Why the split works: the graph is optimized for *scanning* — an agent orients 
 
 ## How It Works (No Setup Needed)
 
-The plugin ships six skills. Their descriptions auto-load into Claude's context every session — three are hidden (auto-load only), three are also user-invocable via `/skill <name>`:
+The plugin ships seven skills. Their descriptions auto-load into Claude's context every session — three are hidden (auto-load only), four are also user-invocable via `/skill <name>`:
 
 | Skill | Role | What it carries |
 |---|---|---|
 | `kg-core` | Hidden (auto-load) | Session start protocol, memory-first principle, API reference |
 | `kg-capture` | Hidden (auto-load) | Capture triggers, telegraphic encoding rules, edge-first thinking |
 | `kg-recall` | Hidden (auto-load) | Proactive recall, three-tier state model, crumb-following |
-| `kg-maintain` | Auto-load + `/skill kg-maintain` | Garden rhythm (water/prune/fertilize), reactive triggers, focused maintenance pass |
+| `kg-maintain` | Auto-load + `/skill kg-maintain` | Bounded maintenance pass paying down the graph's DEBT line, reactive triggers |
 | `kg-scout` | Auto-load + `/skill kg-scout` | Tension-driven history mining from past sessions |
 | `kg-extract` | Auto-load + `/skill kg-extract` | Codebase architecture mapping into the project graph |
+| `kg-ops` | Auto-load + `/skill kg-ops` | Operations runbook: updates, server lifecycle, Desktop/Cowork, backup, troubleshooting |
 
-Each description is under 1,536 chars — the per-skill hard limit enforced by Claude Code. The plugin also ships a `hooks/hooks.json` with a UserPromptSubmit hook (`hooks/kg-remind.sh`) that injects a random KG-related reminder before each user turn. All skills and the hook activate automatically when the plugin is enabled — no manual configuration required.
+Each description is under 1,536 chars — the per-skill hard limit enforced by Claude Code. The plugin also ships `hooks/hooks.json` with three hooks: SessionStart (`kg-autostart.sh` — server autostart + memory preload), UserPromptSubmit (`kg-remind.sh` — prompt-matched recall, with staged reminders as the fallback), and PostToolUse (`kg-tool-event.sh` — capture nudges on proven re-derivation). All skills and hooks activate automatically when the plugin is enabled — no manual configuration required.
 
 ## Optional: `kg-memory` and `kg-visual` Shell Commands
 
