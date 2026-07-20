@@ -1,6 +1,6 @@
 # Skills Reference
 
-The plugin ships six skills. All of their descriptions auto-load into Claude's context every session (the skill body itself loads on demand). Three are hidden-only (`user-invocable: false`); three are also user-invocable via `/skill <name>` for focused passes.
+The plugin ships seven skills. All of their descriptions auto-load into Claude's context every session (the skill body itself loads on demand). Three are hidden-only (`user-invocable: false`); four are also user-invocable via `/skill <name>` for focused passes.
 
 | Skill | Hidden? | User-invocable? |
 |---|---|---|
@@ -10,6 +10,7 @@ The plugin ships six skills. All of their descriptions auto-load into Claude's c
 | `kg-maintain` | no | `/skill kg-maintain` |
 | `kg-scout` | no | `/skill kg-scout` |
 | `kg-extract` | no | `/skill kg-extract` |
+| `kg-ops` | no | `/skill kg-ops` |
 
 > **Note:** Claude Code enforces a per-skill description limit (currently 1,536 chars per skill). The global budget is set to 2% of context window via `skillListingBudgetFraction` in `~/.claude/settings.json` — raise this if descriptions are being truncated.
 
@@ -51,24 +52,30 @@ The plugin ships six skills. All of their descriptions auto-load into Claude's c
 
 ### `kg-maintain` (also user-invocable as `/skill kg-maintain`)
 
-**What:** Garden rhythm for proactive tending, reactive triggers, archival policy. Can also be invoked directly for a focused maintenance pass.
+**What:** A bounded, resumable maintenance pass that pays down the graph's `DEBT:` line (rendered after `HEALTH:` in every read), plus the always-on reactive triggers.
 
-**Key rules it carries:**
-- Garden rhythm: water (after each task, glance at recent nodes), prune (merge/compress when dense), fertilize (connect nodes when used)
-- Gist hygiene: every pass checks all gists against the current kg-capture standard — old nodes not exempt
-- Notes hygiene: notes accumulate silently as a changelog; rewrite (not just append) when a node has 3+ touches or notes contain contradictions — collapse to current truth only
-- After capture: ask if adjacent nodes need updating or if this is a duplicate
-- Reactive: spinning wheels → kg_search; user correction → update stale node; deja vu → check graph first
-- Archived nodes are memory traces — leave them alone unless content is factually wrong
+**Reactive triggers it carries (mid-conversation, no pass needed):**
+- User correction → update the stale node before continuing
+- Node just proved useful → add one edge to current context
+- Gist feels vague after using it → sharpen while context is live
+- Just saved a node → check for duplicates and stale neighbors
+- Archived nodes are memory traces — leave them alone unless factually wrong
 
-**When invoked as `/skill kg-maintain`:** runs a focused pass in order:
-1. Scans all gists against the current kg-capture standard — tightens any exceeding it, regardless of graph size or node age
-2. Spot-checks notes on recently-touched nodes — rewrites any that have grown into a changelog or contain contradictions (collapses to current truth)
-3. Prunes if graph is large: merges duplicates, splits oversized nodes, removes stale touches
-4. Fertilizes after pruning: connects nodes clarified during pruning, adds missing edges
-5. Reports what changed: nodes merged/split, gists tightened, edges added
+**The pass (invoked, DEBT HIGH, or dispatched as a subagent):** one graph per
+pass, hard-capped categories in value order —
+1. **Oversized gists** (up to 8, longest first) — rewrite as ≤300-char headline, move detail to notes, discard no facts
+2. **Unconnected active nodes** (up to 5) — batch-read, one honest edge each; no honest edge → sharpen the gist instead
+3. **Duplicate merges** (up to 3) — verify overlap first, merge into the richer node, re-point edges
+4. **Notes hygiene** (up to 3) — changelog-style notes rewritten to current truth only
 
-Key distinction: gist and notes hygiene run **always** (steps 1–2), not only when the graph is large.
+Then verify (re-read: DEBT factors should drop) and **stamp**: `kg_progress`
+task `"maintain"` with `last_ts` — the stamp is what resets the DEBT
+staleness factor; an unstamped pass didn't happen. Checkpointing through
+`kg_progress` makes a cut pass resumable. Bounds: ~25 kg_* calls, never
+invent facts, archived stays untouched.
+
+The skill body ships the exact **subagent dispatch prompt** — subagents get no
+preload, so the prompt carries everything needed to run the pass standalone.
 
 ## User-Invocable Skills
 
@@ -142,6 +149,16 @@ Key distinction: gist and notes hygiene run **always** (steps 1–2), not only w
 **Writing gists that enable skip decisions:** the skip signal comes from knowing what's *not* there. `"JWT issue/verify only — stateless, no DB calls, no session state"` enables a read/skip decision; `"Authentication module"` does not. Exclusions are often more useful than inclusions.
 
 **Key principle:** Sparse beats complete. 20 accurate nodes outperforms 50 approximate ones — noise degrades navigation.
+
+### `/skill kg-ops`
+
+**What:** The operations runbook — every operational recipe in one skill, written to be agent-followable: diagnose → act → verify → undo.
+
+**Covers:** install and first run, plugin updates (shim refresh, server restart, `/mcp` reconnect), server lifecycle and logs, systemd autostart, connecting Claude Desktop / Cowork (stdio bridge setup), configuration, backup and restore, and troubleshooting (`-32000` errors, tools offline, stale data, broken venv after OS Python upgrades).
+
+**When to use:** anything operational. Telling Claude "run /kg-ops and fix the memory server" is a complete instruction — the recipes carry exact paths and commands.
+
+**Why one skill:** skill descriptions load into every session; consolidating ops into a single runbook keeps that overhead flat while the recipe bodies load only when needed.
 
 ## When NOT to Use Skills
 

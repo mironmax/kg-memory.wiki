@@ -78,12 +78,33 @@ Edges can reference node IDs or file paths directly — you don't need a node fo
 ## Data Flow
 
 1. **Session starts** → the SessionStart hook preloads a compact core (the top-scored nodes of both levels, ≤10K chars — the hook inline limit) plus a `session_id` into context before the first message — zero tool calls, and a user-visible one-liner confirms it. The preload names itself a partial view, and the system holds Claude to the follow-through: the server tracks whether the session has made the loud read — `kg_read(session_id)`, which renders the full graph without repeating the preloaded gists — and the per-prompt reminder hook keeps nudging until it happens. The "I have recalled KG Memories" announcement belongs to the full read, not the preload. If the server was still warming up, Claude falls back to calling `kg_read(cwd)` explicitly. Subagents never receive the preload; the main session puts the relevant gists or kg_* instructions in their dispatch prompts.
-2. **During work** → Claude calls `kg_put_node`/`kg_put_edge` to capture insights
-3. **Write-through** → Every mutation saves to disk immediately (atomic write: temp file + rename)
-4. **Background maintenance** → Periodic thread (30s) runs compaction and orphan pruning
-5. **Multi-session** → Other sessions call `kg_sync(session_id)` to get changes since their start time
+2. **Every prompt** → the reminder hook posts the prompt to the server; until the loud read happens the answer is always the full-read nudge, and after it the server matches the prompt's terms against both graphs and injects up to 3 relevant *unseen* gists with the prompt (see "Ambient Recall and Capture" below). Nothing to say → a staged reminder from the recall/capture/wrap-up pools.
+3. **During work** → Claude calls `kg_put_node`/`kg_put_edge` to capture insights; meanwhile the tool-event hook reports what Claude reads and fetches, and the server nudges a capture when re-derivation is proven.
+4. **Write-through** → Every mutation saves to disk immediately (atomic write: temp file + rename)
+5. **Background maintenance** → Periodic thread (30s) runs compaction and orphan pruning
+6. **Multi-session** → Other sessions call `kg_sync(session_id)` to get changes since their start time
 
 All operations go through the shared in-memory store. Write-through ensures disk is always up-to-date.
+
+## Ambient Recall and Capture
+
+Since 0.9.24 the hooks are thin couriers and the server is the brain: each hook posts its raw payload and prints whatever ready-made hook output returns — bash parses nothing, and any failure silently falls back, so a hook can never break a session.
+
+**Recall at the prompt** (`POST /api/prompt_context`): the prompt's terms (stopword-filtered, length-floored) run through the same RRF search as `kg_search`, deduplicated against everything the session has already seen. Up to 3 matching unseen gists ride the prompt as injected context — then they're marked seen, so the same node never injects twice. A corroboration threshold keeps weak matches silent: an ambient channel that speaks too often would train the model to ignore it.
+
+**Capture on re-derivation** (`POST /api/tool_event`, PostToolUse on `Read|WebFetch|WebSearch`): the server counts targets per project in `tool_events.json`. A nudge fires only when repetition proves a gap — a file read in a **second distinct session**, or the same URL/query hit twice — *and* no node references the target (touches, gists, notes all checked). First-time reads never nudge; noise paths (node_modules, venv, /tmp, .git…) never count; throttles cap it at one nudge per 10 minutes, three per session, one per target per day. The nudge arrives right after the tool result — while the distilled bottom line is still in working attention, capturable for the cost of one node write.
+
+## Maintenance Debt
+
+Since 0.9.25 every `kg_read` and preload renders a `DEBT:` line per graph after `HEALTH:`:
+
+```
+DEBT: HIGH (0.72) — 14 oversized gist(s), 7 unconnected, never maintained, active 4/7d
+```
+
+The score is staleness × activity × deficit: days since the last *stamped* maintenance pass (saturating at 14), distinct active days in the last week (read stamps + tool-event traffic), and countable wear — oversized gists (>300 chars, the known compactor-stall cause) and unconnected active nodes. Raw factors print next to the verdict so it can be sanity-checked at a glance.
+
+`/kg-maintain` is the pass that pays debt down — bounded (capped work categories, ~25 calls), resumable (`kg_progress` cursor), and self-stamping: the pass records `kg_progress` task `"maintain"`, and only that stamp resets staleness. `GET /api/maintenance_debt` surveys every graph on disk, neediest first — the hook for any dispatcher, from an in-session maintenance subagent (the skill ships the dispatch prompt) to a scheduled tick.
 
 ## Auto-Compaction
 

@@ -9,7 +9,7 @@ Gives Claude a persistent memory that survives across sessions — not flat note
 /plugin install knowledge-graph@maxim-plugins
 ```
 
-Restart Claude Code. The plugin's bundled hook auto-loads on session start and keeps the graph in focus across all sessions.
+Restart Claude Code. The plugin's bundled hooks auto-load on session start: memory is preloaded into context before the first message, each prompt surfaces matching memory automatically, and repeated re-reading of uncaptured knowledge earns a capture nudge.
 
 **Also do this:**
 - Disable built-in auto-memory — ⚙ Settings → Memory → toggle **Auto-memory off**. Without this, two memory systems run in parallel and write conflicting entries.
@@ -38,6 +38,8 @@ The value depends on how well Claude captures useful knowledge vs. noise — thi
 A local MCP server (Python/FastAPI, port 8765) stores a knowledge graph as JSON files at `~/.knowledge-graph/`. Two storage levels: **user** (cross-project wisdom) and **project** (codebase-specific). Claude reads and writes nodes and edges representing insights, patterns, and relationships.
 
 **Memory arrives preloaded** (0.9.17+, compact core since 0.9.19): a session-start hook injects the top-scored nodes of both graphs into Claude's context before the first message — related nodes clustered together, hubs first, zero tool calls, under a 10K-char budget that keeps hook context inline. A user-visible one-liner confirms the load. The full graph is one `kg_read(session_id)` away, and it never repeats what the preload already showed.
+
+**Memory works ambiently** (0.9.24–25): each prompt is matched against the graph server-side, and relevant unseen gists ride in with the prompt — recall at the moment of relevance, no tool calls. In the other direction, the server counts what Claude reads and fetches; when the same uncovered file or URL is re-derived across sessions, a one-time nudge suggests capturing the bottom line. And every read carries a per-graph `DEBT:` line, so the memory itself says when it needs tending — `/kg-maintain` runs the bounded pass that pays it down.
 
 **Key mechanics:** In-memory graph with write-through persistence (every mutation saved immediately to disk). Self-balancing memory within a fixed character budget (17,500 per level): active nodes are archived when the graph exceeds it, and **refilled** — the highest-scored archived nodes promoted back automatically — whenever budget frees up; long-unused archived nodes are orphaned when they exceed 30% of the budget. Orphaned nodes vanish from the graph view but remain searchable and can be chain-recalled. Archival scoring blends recency, connectedness, and **usefulness** — explicit `kg_useful` endorsements the agent gives at session wrap-up to the nodes that actually helped. Malformed nodes are healed automatically on load. Multi-session aware — parallel Claude Code instances share the same server.
 

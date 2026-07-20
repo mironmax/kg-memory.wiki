@@ -9,6 +9,7 @@ All data is stored centrally in `~/.knowledge-graph/`. The files are plain JSON,
 | User graph | `~/.knowledge-graph/user.json` | Global, all projects |
 | Project graphs | `~/.knowledge-graph/projects/<slug>/graph.json` | Per-project |
 | Sessions | `~/.knowledge-graph/sessions.json` | Active session tracking |
+| Tool-event counters | `~/.knowledge-graph/projects/<slug>/tool_events.json` | Per-project; feeds capture nudges + DEBT activity. Rebuilds from zero if lost |
 | Server logs | `~/.local/state/knowledge-graph/mcp_server.log` | Ephemeral |
 | Server PID | `...server/.mcp_server.pid` | Runtime |
 

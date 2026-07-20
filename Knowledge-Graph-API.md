@@ -11,7 +11,7 @@ All tools are exposed via MCP and called by Claude Code automatically. You don't
 The primary entry point. Two modes:
 
 **Mode 1: Full graph read (no `id`/`ids`)**
-Loads both user and project graphs: active nodes rendered in cluster order (related nodes together, hubs first) with their relationships indented beneath them, archived anchors, health stats. Each edge appears once, under its first-rendered endpoint. Output is guaranteed to fit inline. The first call (with `cwd`) initializes a session and returns its `session_id`.
+Loads both user and project graphs: active nodes rendered in cluster order (related nodes together, hubs first) with their relationships indented beneath them, archived anchors, health stats, and a per-graph `DEBT:` line (maintenance urgency with its raw factors — see [[How It Works]]). Each edge appears once, under its first-rendered endpoint. Output is guaranteed to fit inline. The first call (with `cwd`) initializes a session and returns its `session_id`.
 
 **Mode 2: Node read (with `id`, or `ids` for a batch)**
 Returns full content — gist + notes + touches + **all of the node's edges** (the crumbs to follow next) — as compact text. Archived/orphaned nodes are promoted to active. Batch several related nodes into one `ids=[...]` call instead of sequential single reads.
@@ -187,6 +187,31 @@ kg_progress(
 ```
 kg_progress(session_id="abc12345", task_id="scout")
 ```
+
+> The task id `"maintain"` has a system meaning: a `/kg-maintain` pass stamps
+> `state.last_ts` there when it completes, and that stamp is what resets the
+> staleness factor of the graph's `DEBT:` line. Only stamped passes count.
+
+---
+
+## Server Endpoints (hooks and dispatchers, not Claude)
+
+Beyond the MCP tools, the server exposes REST endpoints that power the ambient
+behavior. Claude never calls these — the plugin's hooks and external
+dispatchers do:
+
+| Endpoint | Caller | Purpose |
+|----------|--------|---------|
+| `GET /api/session_bootstrap?project_path=` | SessionStart hook | Registers a session and returns the compact-core preload (≤10K chars, injectable text + stats) |
+| `POST /api/prompt_context` | UserPromptSubmit hook | Posts the raw hook payload; returns ready-to-print hook output — the full-read nudge, prompt-matched recall (≤3 unseen gists), or `{}` for "fall back to the reminder pools" |
+| `POST /api/tool_event` | PostToolUse hook (`Read\|WebFetch\|WebSearch`) | Counts the target per project; returns a capture nudge only for an uncovered target re-derived across sessions (throttled) |
+| `GET /api/maintenance_debt` | Maintenance dispatchers | Debt survey of every graph on disk, neediest first, project paths attached |
+| `GET /api/session_state?project_path=` | Legacy remind hook (pre-0.9.24 servers) | Full-read flag only — kept for version skew |
+| `GET /health` | Anything | Liveness + version |
+
+The contract is deliberate: hooks post raw stdin JSON and print whatever comes
+back — every decision (matching, thresholds, throttles, wording) lives
+server-side, so hook scripts stay trivial and can never break a session.
 
 ## Edge and Node ID Conventions
 
