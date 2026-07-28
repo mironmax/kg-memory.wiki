@@ -33,12 +33,12 @@ Returns full content — gist + notes + touches + **all of the node's edges** (t
 
 Full-text search across node IDs, gists, notes, and touches in both user and project graphs. Reaches all three tiers — active, archived, and orphaned — and flags orphaned results so they can be promoted via a node read.
 
-The query is tokenized on whitespace; each term is ranked across nodes by occurrence count and ranks are merged via Reciprocal Rank Fusion (RRF, k=60). Results from the user and project graphs are unified into a single ranking.
+The query is tokenized on whitespace, and each token also contributes its `./_-` subtokens ("claude.md-cleanup" → claude, md, cleanup plus the exact composite). Terms match through a light stem (schedule ≈ scheduling), adjacent subtokens form **bigram terms** with their own co-occurrence IDF (the pair "claude md" is strong evidence even where each half is common), and occurrences are **field-weighted** — a term in a node's id counts ×3, in its gist ×2, in notes/touches ×1, so a node *about* a concept outranks one that mentions it in passing. Per-term ranked lists merge via Reciprocal Rank Fusion (RRF, k=60) with sharpened IDF weighting. Results from the user and project graphs are unified into a single ranking.
 
 **Parameters:**
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
-| `query` | string | Yes | One or more terms (case-insensitive). Multiple terms are RRF-merged. |
+| `query` | string | Yes | One or more terms (case-insensitive). Multi-word queries rank best — corroborating terms and their bigrams sharpen the result far beyond running each word separately. |
 | `session_id` | string | No | Scopes the project search to this session's project **and enables seen-dedup**. Omitting it falls back to a best-effort search across all currently-loaded project graphs. |
 
 **Returns (compact text, capped at 10K chars):**
@@ -46,7 +46,7 @@ The query is tokenized on whitespace; each term is ranked across nodes by occurr
 - **Connections between the hits** — nodes on the shortest paths linking the top hits (id + gist) plus the path edges, so the results arrive with their relationships
 - **Remaining matches** as one-line `id: gist` entries
 
-**When to use:** Before creating nodes (check duplicates), when a problem feels familiar, locating nodes by topic.
+**When to use:** When a problem feels familiar, before asserting an assumption, whenever a mature graph plausibly covers the topic — in a long-lived graph the needed fact is often buried under fresher work, and finding it when it matters also feeds the usefulness signal that keeps it alive. (Duplicate checking before writes is no longer the caller's job — `kg_put_node` detects near-duplicates server-side.)
 
 ---
 
@@ -65,6 +65,8 @@ Creates or updates a node. If the node exists, fields are merged. If the node wa
 | `touches` | string[] | No | Related file paths or artifacts |
 
 **Side effects:** Triggers auto-compaction check. Broadcasts change to WebSocket clients.
+
+**Write-side nudges (v0.9.31):** creating a *new* node probes its id + gist against its own graph through the search term pipeline. A **near-duplicate** (self-normalized similarity ratio ≥ 0.50) makes the tool result name the existing node and suggest folding into it; a **hub mention** (the gist re-describes an entity that ≥3 nodes hold and an undated node id owns) suggests an edge to the owner instead of re-describing — "keep this gist to what is NEW here." Both are one-line nudges; the write itself always proceeds.
 
 **Example:**
 ```

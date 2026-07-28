@@ -1,12 +1,12 @@
 # Skills Reference
 
-The plugin ships seven skills. All of their descriptions auto-load into Claude's context every session (the skill body itself loads on demand). Three are hidden-only (`user-invocable: false`); four are also user-invocable via `/skill <name>` for focused passes.
+The plugin ships five skills. All of their descriptions auto-load into Claude's context every session (the skill body itself loads on demand). One is hidden-only (`user-invocable: false`); four are also user-invocable via `/skill <name>` for focused passes.
+
+> Until v0.9.30 there were three hidden skills (`kg-core`, `kg-capture`, `kg-recall`). They were collapsed into one `kg-core` following the context-engineering shift for Claude-5-generation models: judgment-based instincts over rule lists, no doctrine repeated across layers (tool mechanics live only in the kg_* tool descriptions; the session protocol lives only in the server's preload header), and roughly half the always-loaded text. An A/B bench (Sonnet, sandboxed) confirmed equal task outcomes at about half the output tokens, with zero unnecessary searching.
 
 | Skill | Hidden? | User-invocable? |
 |---|---|---|
 | `kg-core` | yes | no |
-| `kg-capture` | yes | no |
-| `kg-recall` | yes | no |
 | `kg-maintain` | no | `/skill kg-maintain` |
 | `kg-scout` | no | `/skill kg-scout` |
 | `kg-extract` | no | `/skill kg-extract` |
@@ -14,41 +14,19 @@ The plugin ships seven skills. All of their descriptions auto-load into Claude's
 
 > **Note:** Claude Code enforces a per-skill description limit (currently 1,536 chars per skill). The global budget is set to 2% of context window via `skillListingBudgetFraction` in `~/.claude/settings.json` — raise this if descriptions are being truncated.
 
-## Hidden Skills (Auto-Load Only)
+## Hidden Skill (Auto-Load Only)
 
 ### `kg-core`
 
-**What:** Session start protocol, memory-first orientation, storage model, API reference.
+**What:** The memory doctrine in one voice — session protocol, then four working instincts.
 
-**Key rules it carries:**
-- SESSION START: if kg_read not yet called, call it now — before any task work
-- Memory-first: check the graph before reaching for files, docs, or web search
-- Two levels (user/project), two entry types (node/edge)
-- Prefer edges — they reuse existing concepts rather than multiplying nodes
-- API quick-reference (full signatures in skill body)
+**The instincts its description carries:**
+- **Recall before rediscovering** — reading beats re-deriving; scan gists, batch depth reads
+- **Capture at the moment of learning** — whatever cost effort to gain
+- **Connect rather than duplicate** — an edge beats a new node; *name things once* (a recurring entity gets one owning node; event nodes record the delta and edge to it)
+- **Search below the surface** — the render shows the top of a grown graph, not all of it; in a rich graph the needed fact is often buried under fresher work, and a node found when truly needed earns the usefulness credit that keeps it alive
 
-### `kg-capture`
-
-**What:** When and how to capture knowledge, encoding rules, edge-first thinking.
-
-**Key rules it carries:**
-- Capture immediately at discovery, not at session end
-- kg_search before creating — update existing nodes rather than duplicating
-- Capture triggers: debugging >10min, user correction, same thing explained twice, architectural decision
-- Telegraphic encoding: gist = one headline, ≤120 chars, no filler. If it needs "and" → split into two nodes + edge
-- Gist vs notes: gist = compressed fact (always visible), notes = rationale/steps/why (read on demand)
-- Edge-first: prefer a relationship between existing things over a new node
-
-### `kg-recall`
-
-**What:** When and how to retrieve knowledge, three-tier state model, crumb-following.
-
-**Key rules it carries:**
-- At task start: scan all node IDs and gists, read anything related in full
-- Three tiers: active (gist visible) → archived (ID+edges visible) → orphaned (invisible, searchable)
-- Crumb-following: edges to archived IDs are trails — read them, they chain-rescue orphaned neighbors
-- kg_search reaches all tiers including orphaned — last lifeline for buried nodes. Pass session_id to include the project graph; without it, searches all loaded project graphs as best-effort
-- Batch recall: read several related nodes at once
+**The body (loads on demand) covers:** the preload/full-read protocol and its no-preload fallback, the three-tier state model and crumb-following, the capture craft (telegraphic gists, precise touches, cross-level edges), graph levels, subagent memory sizing, and a pointer to /kg-ops for anything operational.
 
 ### `kg-maintain` (also user-invocable as `/skill kg-maintain`)
 
@@ -63,10 +41,11 @@ The plugin ships seven skills. All of their descriptions auto-load into Claude's
 
 **The pass (invoked, DEBT HIGH, or dispatched as a subagent):** one graph per
 pass, hard-capped categories in value order —
-1. **Oversized gists** (up to 8, longest first) — rewrite as ≤300-char headline, move detail to notes, discard no facts
-2. **Unconnected active nodes** (up to 5) — batch-read, one honest edge each; no honest edge → sharpen the gist instead
-3. **Duplicate merges** (up to 3) — verify overlap first, merge into the richer node, re-point edges
-4. **Notes hygiene** (up to 3) — changelog-style notes rewritten to current truth only
+1. **Entity consolidation** (exactly ONE smeared term, when the DEBT line lists any as `term×count→hub`) — confirm or anoint the hub, move the durable entity facts into it, rewrite the worst satellites to delta-only gists plus an edge to the hub. The biggest lever; may take half the pass
+2. **Oversized gists** (up to 8, longest first) — rewrite as ≤300-char headline, move detail to notes, discard no facts
+3. **Unconnected active nodes** (up to 5) — batch-read, one honest edge each; no honest edge → sharpen the gist instead
+4. **Duplicate merges** (up to 3) — verify overlap first, merge into the richer node, re-point edges
+5. **Notes hygiene** (up to 3) — changelog-style notes rewritten to current truth only
 
 Then verify (re-read: DEBT factors should drop) and **stamp**: `kg_progress`
 task `"maintain"` with `last_ts` — the stamp is what resets the DEBT

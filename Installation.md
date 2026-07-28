@@ -92,13 +92,11 @@ Why the split works: the graph is optimized for *scanning* — an agent orients 
 
 ## How It Works (No Setup Needed)
 
-The plugin ships seven skills. Their descriptions auto-load into Claude's context every session — three are hidden (auto-load only), four are also user-invocable via `/skill <name>`:
+The plugin ships five skills. Their descriptions auto-load into Claude's context every session — one is hidden (auto-load only), four are also user-invocable via `/skill <name>`:
 
 | Skill | Role | What it carries |
 |---|---|---|
-| `kg-core` | Hidden (auto-load) | Session start protocol, memory-first principle, API reference |
-| `kg-capture` | Hidden (auto-load) | Capture triggers, telegraphic encoding rules, edge-first thinking |
-| `kg-recall` | Hidden (auto-load) | Proactive recall, three-tier state model, crumb-following |
+| `kg-core` | Hidden (auto-load) | The memory doctrine: session protocol, recall, capture, search below the surface |
 | `kg-maintain` | Auto-load + `/skill kg-maintain` | Bounded maintenance pass paying down the graph's DEBT line, reactive triggers |
 | `kg-scout` | Auto-load + `/skill kg-scout` | Tension-driven history mining from past sessions |
 | `kg-extract` | Auto-load + `/skill kg-extract` | Codebase architecture mapping into the project graph |
@@ -158,7 +156,7 @@ curl http://127.0.0.1:8765/health
 kg-memory status
 ```
 
-In Claude Code, run `/context` and confirm the plugin's skills (`kg-core`, `kg-capture`, `kg-recall`, `kg-maintain`, `kg-scout`, `kg-extract`) appear under the plugin.
+In Claude Code, run `/context` and confirm the plugin's skills (`kg-core`, `kg-maintain`, `kg-scout`, `kg-extract`, `kg-ops`) appear under the plugin.
 
 ## Common Issues
 
@@ -182,7 +180,7 @@ In Claude Code, run `/context` and confirm the plugin's skills (`kg-core`, `kg-c
 - Confirm the server is running: `curl http://127.0.0.1:8765/health`
 
 **Claude doesn't auto-load graph**
-- Check `/context` — the plugin's skills (`kg-core`, `kg-capture`, etc.) should appear.
+- Check `/context` — the plugin's skills (`kg-core`, `kg-maintain`, etc.) should appear.
 - If skills are missing, the plugin may not be enabled: check `/plugin list`.
 - If the reminder hook isn't firing, run `/reload-plugins` once to pick up the bundled `hooks/hooks.json`.
 

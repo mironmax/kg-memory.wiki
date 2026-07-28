@@ -154,6 +154,8 @@ The first iteration used Gemini embeddings (3072-dimensional vectors) for semant
 
 For larger graphs (10k+ tokens), embeddings might become valuable again. But at current scale, direct loading beats semantic search.
 
+The 2026-07 search-quality work reaffirmed this from live data: when search misses a fact the graph provably holds, the root cause is usually **storage shape, not retrieval power**. Chronicle-style capture had re-described entities in prose across dozens of dated event nodes ("oxygen" appeared in 48 node texts while its hub held 4 edges), flattening the term's IDF until no lexical statistic — and no embedding — could tell the owning node from the saga. The fix went to the root instead: a *name-things-once* capture rule, a hub-mention nudge on write, and a **smeared** debt factor that has the scheduled maintenance pass consolidate one entity at a time (facts into the hub, satellites reduced to their delta plus an edge). Better storage keeps making cheap retrieval sufficient.
+
 ## Comparison with Other Memory Systems
 
 Three persistent memory systems exist for Claude Code. Understanding how they differ clarifies where KG Memory sits and what trade-offs it makes.
