@@ -90,6 +90,75 @@ it up or carry what remains into the next one.
 
 Why the split works: the graph is optimized for *scanning* — an agent orients across dozens of compressed facts in seconds, and archival scoring keeps that scan affordable as knowledge accumulates. A session handover is the opposite shape: one long, ordered narrative that only the very next session needs in full. Storing the narrative as a file and pointing a graph node at it gives each medium the job it's best at — and the combination gets stronger as models get better at following the pointer chain without being told.
 
+## Session Limits and the Status Line (Recommended)
+
+Claude Code pipes a JSON payload to your status-line command on every render, and that payload carries `rate_limits` — rolling 5-hour and 7-day subscription usage with reset timestamps. It reaches that command's stdin and nowhere else: the model never receives it, and the harness does not persist it. Without a status line that saves it, Claude cannot read its own remaining budget and has to ask you for the number on your screen.
+
+The repo ships a status line that does both jobs — renders session health, and persists the quota so an agent can read it:
+
+**[`recommended-setup/statusline.sh`](https://github.com/mironmax/claudecode-plugins/blob/main/recommended-setup/statusline.sh)** (requires `jq`)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mironmax/claudecode-plugins/main/recommended-setup/statusline.sh \
+  -o ~/.claude/statusline.sh
+chmod +x ~/.claude/statusline.sh
+```
+
+Then register it in `~/.claude/settings.json` (merge into your existing JSON):
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude/statusline.sh"
+  }
+}
+```
+
+It renders two lines:
+
+```
+maxim@Solaris 📁 claudecode-plugins 🕐 21:21 🔗 knowledge-graph,claude-in-chrome [concise-quality-v2]
+─────────────────────────────────────────────────────────────────────────────────────────────────────
+⚡ Opus 5 │ 📊 5h:41%→02:10 7d:62%→Sun 02 │ 💾 cache:94% │ 📐 ctx:34%
+```
+
+— and writes every render's quota reading atomically to `~/.claude/last-limits.json`:
+
+```bash
+jq . ~/.claude/last-limits.json
+# {"five_hour_pct":41.5,"five_hour_resets_at":1785539400,
+#  "seven_day_pct":62.0,"seven_day_resets_at":1785664800,
+#  "context_pct":34.2,"updated_at":1785521950}
+```
+
+Field semantics an agent needs in order to use this correctly:
+
+| Field | Scope | How to read it |
+|---|---|---|
+| `five_hour_pct` / `seven_day_pct` | **Account-global** | Valid for every session, including background and scheduled ones — whichever session rendered last wrote them |
+| `five_hour_resets_at` / `seven_day_resets_at` | Account-global | Unix epoch — directly schedulable. The 5h window is anchored to first use and drifts, so anchor quota-sensitive runs to this value rather than to a wall-clock time |
+| `context_pct` | **Last renderer only** | Belongs to whichever session rendered last, not necessarily the one reading it — a hint, not your own context figure |
+| `updated_at` | — | Unix epoch. Check freshness before planning against the numbers; headless and scheduled sessions do not reliably render a frame, so this file can go stale exactly when an unattended run needs it |
+
+Availability: Claude Code sends `rate_limits` only to Claude.ai subscribers (Pro/Max), and only after the session's first API response — early frames carry none, and API-key users get none at all. The script persists only when both windows are present; any other render leaves the previous good reading intact rather than overwriting it with nulls.
+
+### Telling Claude the gauge exists
+
+The file changes nothing on its own — Claude has no way to discover it. Point at it once, either as a knowledge-graph node (arrives via session-start preload, costs nothing in the always-loaded budget, and accumulates your calibration numbers over time) or as a short section in `~/.claude/CLAUDE.md`:
+
+```markdown
+## Limits
+My rolling quota is at ~/.claude/last-limits.json (written by the status line):
+five_hour_pct, seven_day_pct, reset epochs, updated_at. Read it at session start
+and before committing to a large block of work; pace against it and say plainly
+when the budget argues for a smaller scope.
+```
+
+Why this pairs with graph memory specifically: quota-aware pacing works by ending sessions on a **checkpoint** — merge, commit, handover letter, memory writes — rather than mid-edit. That wrap-up costs budget of its own, so it has to be planned for while there's still room (stop near ~90%, not at 100%). A session that ends on a checkpoint hands the next one a complete picture; one that runs out mid-edit loses the session's learning rather than merely pausing it.
+
+Full rationale and the pacing practice: [recommended user-level setup](https://github.com/mironmax/claudecode-plugins/tree/main/recommended-setup#working-with-the-limits).
+
 ## How It Works (No Setup Needed)
 
 The plugin ships five skills. Their descriptions auto-load into Claude's context every session — one is hidden (auto-load only), four are also user-invocable via `/skill <name>`:

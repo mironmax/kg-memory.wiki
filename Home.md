@@ -14,6 +14,7 @@ Restart Claude Code. The plugin's bundled hooks auto-load on session start: memo
 **Also do this:**
 - Disable built-in auto-memory — ⚙ Settings → Memory → toggle **Auto-memory off**. Without this, two memory systems run in parallel and write conflicting entries.
 - Enable plugin auto-updates — `/plugin` → **Marketplaces** → `maxim-plugins` → **Enable auto-update**. Third-party marketplaces are off by default. See [[Installation#enable-auto-updates-recommended]].
+- Install the quota-aware status line — it persists your rolling 5h/7d subscription usage to `~/.claude/last-limits.json`, the only channel through which Claude can read its own remaining budget and pace a long session against it. See [[Installation#session-limits-and-the-status-line-recommended]].
 
 **Optional:** for `kg-memory` / `kg-visual` shell commands (manage the server from your terminal), see [[Installation]].
 

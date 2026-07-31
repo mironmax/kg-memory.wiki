@@ -21,7 +21,7 @@ The plugin ships five skills. All of their descriptions auto-load into Claude's 
 **What:** The memory doctrine in one voice — session protocol, then four working instincts.
 
 **The instincts its description carries:**
-- **Recall before rediscovering** — reading beats re-deriving; scan gists, batch depth reads
+- **Recall in layers** — memory is served compressed; when the preload and full read don't carry the detail but a gist points at it, fetch that node in full (batch depth reads)
 - **Capture at the moment of learning** — whatever cost effort to gain
 - **Connect rather than duplicate** — an edge beats a new node; *name things once* (a recurring entity gets one owning node; event nodes record the delta and edge to it)
 - **Search below the surface** — the render shows the top of a grown graph, not all of it; in a rich graph the needed fact is often buried under fresher work, and a node found when truly needed earns the usefulness credit that keeps it alive
@@ -133,7 +133,7 @@ preload, so the prompt carries everything needed to run the pass standalone.
 
 **What:** The operations runbook — every operational recipe in one skill, written to be agent-followable: diagnose → act → verify → undo.
 
-**Covers:** install and first run, plugin updates (shim refresh, server restart, `/mcp` reconnect), server lifecycle and logs, systemd autostart, connecting Claude Desktop / Cowork (stdio bridge setup), configuration, backup and restore, and troubleshooting (`-32000` errors, tools offline, stale data, broken venv after OS Python upgrades).
+**Covers:** install and first run, plugin updates (shim refresh, server restart, `/mcp` reconnect), server lifecycle and logs, systemd autostart, connecting Claude Desktop / Cowork (stdio bridge setup), configuration, the [quota-gauge status line](Installation#session-limits-and-the-status-line-recommended) (how an agent reads its own 5h/7d limits), backup and restore, and troubleshooting (`-32000` errors, tools offline, stale data, broken venv after OS Python upgrades).
 
 **When to use:** anything operational. Telling Claude "run /kg-ops and fix the memory server" is a complete instruction — the recipes carry exact paths and commands.
 
