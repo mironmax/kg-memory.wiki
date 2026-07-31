@@ -127,8 +127,8 @@ maxim@Solaris 📁 claudecode-plugins 🕐 21:21 🔗 knowledge-graph,claude-in-
 
 ```bash
 jq . ~/.claude/last-limits.json
-# {"five_hour_pct":41.5,"five_hour_resets_at":1785539400,
-#  "seven_day_pct":62.0,"seven_day_resets_at":1785664800,
+# {"five_hour_pct":41.5,"five_hour_resets_at":1785539400,"five_hour_seen_at":1785521950,
+#  "seven_day_pct":62.0,"seven_day_resets_at":1785664800,"seven_day_seen_at":1785521950,
 #  "context_pct":34.2,"updated_at":1785521950}
 ```
 
@@ -138,10 +138,11 @@ Field semantics an agent needs in order to use this correctly:
 |---|---|---|
 | `five_hour_pct` / `seven_day_pct` | **Account-global** | Valid for every session, including background and scheduled ones — whichever session rendered last wrote them |
 | `five_hour_resets_at` / `seven_day_resets_at` | Account-global | Unix epoch — directly schedulable. The 5h window is anchored to first use and drifts, so anchor quota-sensitive runs to this value rather than to a wall-clock time |
+| `five_hour_seen_at` / `seven_day_seen_at` | Per window | Unix epoch of when *that* percentage was actually observed. **This is the freshness gate** — the two windows can arrive independently, and a carried-over value keeps its original stamp so it can never pass as current |
 | `context_pct` | **Last renderer only** | Belongs to whichever session rendered last, not necessarily the one reading it — a hint, not your own context figure |
-| `updated_at` | — | Unix epoch. Check freshness before planning against the numbers; headless and scheduled sessions do not reliably render a frame, so this file can go stale exactly when an unattended run needs it |
+| `updated_at` | — | Unix epoch of the last write. Answers "is this file being maintained", not "is this number current" — headless and scheduled sessions do not reliably render a frame, so the file can go stale exactly when an unattended run needs it |
 
-Availability: Claude Code sends `rate_limits` only to Claude.ai subscribers (Pro/Max), and only after the session's first API response — early frames carry none, and API-key users get none at all. The script persists only when both windows are present; any other render leaves the previous good reading intact rather than overwriting it with nulls.
+Availability: Claude Code sends `rate_limits` only to Claude.ai subscribers (Pro/Max), and only after the session's first API response — early frames carry none, and API-key users get none at all. Each window can be absent independently; the script writes whichever arrived and carries the other's previous value forward with its original `*_seen_at`. A render with neither leaves the file untouched rather than overwriting good readings with nulls.
 
 ### Telling Claude the gauge exists
 
@@ -150,9 +151,9 @@ The file changes nothing on its own — Claude has no way to discover it. Point 
 ```markdown
 ## Limits
 My rolling quota is at ~/.claude/last-limits.json (written by the status line):
-five_hour_pct, seven_day_pct, reset epochs, updated_at. Read it at session start
-and before committing to a large block of work; pace against it and say plainly
-when the budget argues for a smaller scope.
+five_hour_pct, seven_day_pct, reset epochs, per-window *_seen_at stamps. Read it
+at session start and before committing to a large block of work; pace against it
+and say plainly when the budget argues for a smaller scope.
 ```
 
 Why this pairs with graph memory specifically: quota-aware pacing works by ending sessions on a **checkpoint** — merge, commit, handover letter, memory writes — rather than mid-edit. That wrap-up costs budget of its own, so it has to be planned for while there's still room (stop near ~90%, not at 100%). A session that ends on a checkpoint hands the next one a complete picture; one that runs out mid-edit loses the session's learning rather than merely pausing it.
