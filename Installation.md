@@ -29,9 +29,25 @@ codex plugin marketplace add mironmax/claudecode-plugins
 codex plugin add knowledge-graph@maxim-plugins
 ```
 
-**Then trust the hooks.** Codex keeps a plugin's hooks off until you approve them: run `/hooks` in Codex, trust the knowledge-graph hooks, and start a new session. Until you do, the `kg_*` tools work but nothing arrives on its own, and the agent's first `kg_read` tells it so. Codex records trust against each hook's content, so a plugin update that changes the hooks asks for approval again: after updating, check `/hooks`.
+**Then trust the hooks.** Codex keeps a plugin's hooks off until you approve them: run `/hooks` in Codex, trust the knowledge-graph hooks, and start a new session. Until you do, the `kg_*` tools work but nothing arrives on its own. The agent's first `kg_read` adds a hint when no Codex session in the project has reported hooks yet; another session's hooks can suppress it, so when recall is missing check `/hooks` directly. Codex records trust against each hook's content, so a plugin update that changes the hooks asks for approval again: after updating, check `/hooks`.
 
-With the hooks on, Codex gets the same preload (sized to Codex's smaller hook limit, 8,000 characters), prompt recall, and file recall, including files edited with `apply_patch` and files read through the shell. Codex runs web search as a hosted tool that never reaches a hook, so there are no capture nudges for web research. Both harnesses use the one local server: a lesson captured in Codex is recalled in Claude Code, and the other way round.
+Both harnesses use the one local server: a lesson captured in Codex is recalled in Claude Code, and the other way round. What Codex CLI supports:
+
+| Capability | Codex CLI |
+|---|---|
+| MCP tools and shared memory | Yes, hooks on or off |
+| Preload and prompt recall | With trusted hooks; the preload fits Codex's 8,000-character hook limit |
+| File recall and read counting | `apply_patch` edits, and files named by absolute path to `cat`, `head`, `tail`, `less`, `sed -n`, `grep`, `jq` |
+| Web research capture nudges | No: Codex runs web search as a hosted tool that never reaches a hook |
+| `/kg-extract` | Yes |
+| `/kg-scout` | Reads Claude Code history only; no Codex rollout reader yet |
+| Visual editor | The user graph; project discovery reads Claude Code history, so Codex-only projects are missing |
+| Background maintenance | Opt-in; the chosen runner decides whose subscription it spends |
+| Codex desktop app, macOS, Windows | Not verified yet |
+
+**Relative shell paths are skipped.** Codex's hook reports the project directory but not the directory a shell command ran in, so `cat README.md` run from a subdirectory could name a different file than the one read. Rather than recall the wrong file's memory, the plugin skips relative operands under Codex; absolute paths work. `rg` and recursive searches are not tracked.
+
+**Updating under Codex:** `codex plugin marketplace upgrade maxim-plugins`, then `codex plugin add knowledge-graph@maxim-plugins`, and check the version with `codex plugin list`. That updates the client; the shared server keeps running the old code until restarted (`kg-memory restart`, then check `/health` for the version). Check `/hooks` for changed hooks and start a new session.
 
 Codex's own `memories` feature is off by default; leave it off for the same reason as Claude Code's auto-memory below.
 
@@ -205,7 +221,7 @@ This symlinks two commands into `~/.local/bin/`:
 - `kg-memory {start,stop,status,restart,logs}` — manage the MCP server
 - `kg-visual {start,stop,status,restart,logs}` — manage the visual editor (browser UI on port 8766)
 
-Make sure `~/.local/bin` is in your `PATH`. With Codex only, the plugin lives under `~/.codex/plugins/cache/maxim-plugins/knowledge-graph/`; run the same script from there. The script also cleans up the legacy UserPromptSubmit hook entry that older versions of the plugin wrote into `~/.claude/settings.json`, so it's safe to run on upgrades.
+Make sure `~/.local/bin` is in your `PATH`. With Codex only, the plugin lives under `${CODEX_HOME:-~/.codex}/plugins/cache/maxim-plugins/knowledge-graph/`; run the same script from there. With both installed, run it from the cache whose version you want the shared server to run. The script also cleans up the legacy UserPromptSubmit hook entry that older versions of the plugin wrote into `~/.claude/settings.json`, so it's safe to run on upgrades.
 
 > Upgrading from an older install? Running `install_command.sh` once is the recommended cleanup step — it removes the legacy hook entry from `~/.claude/settings.json` so you don't get double reminders.
 
@@ -270,6 +286,9 @@ In Claude Code, run `/context` and confirm the plugin's skills (`kg-core`, `kg-m
 
 **Codex: tools work, but no preload or recall**
 - The plugin's hooks are not trusted yet. Run `/hooks` in Codex, trust the knowledge-graph hooks, start a new session.
+
+**Codex: no memory when a file is read through the shell**
+- Use absolute paths with the supported commands (`cat`, `head`, `tail`, `less`, `sed -n`, `grep`, `jq`): Codex does not tell hooks the shell's working directory, so relative paths are skipped.
 
 **Agent doesn't auto-load graph**
 - Check `/context` — the plugin's skills (`kg-core`, `kg-maintain`, etc.) should appear.

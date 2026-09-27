@@ -15,7 +15,7 @@ Set these before starting the server, or in the systemd service file.
 | `KG_SAVE_INTERVAL` | `30` | Seconds between background maintenance ticks |
 | `KG_AUTOCOMMIT_INTERVAL` | `900` | Git auto-commit interval for the storage root, in seconds; `0` disables. Acts only when `~/.knowledge-graph` is a git repository |
 | `KG_CHORES` | unset | `1` switches maintenance chores on (same as `"enabled": true` in `chores.json`); `0` forces them off |
-| `CODEX_HOME` | `~/.codex` | Where the Codex runner looks for Codex's session logs (its quota reading) |
+| `CODEX_HOME` | `~/.codex` | Where the Codex runner looks for Codex's session logs (its quota reading). A custom value must be set in the shared server's environment too |
 
 **Note:** `KG_SAVE_INTERVAL` is no longer critical — write-through persistence means every mutation saves to disk immediately. The periodic save thread (30s) handles maintenance tasks only (compaction, orphan pruning).
 
