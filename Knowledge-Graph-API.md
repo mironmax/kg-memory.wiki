@@ -52,7 +52,9 @@ The query is tokenized on whitespace, and each token also contributes its `./_-`
 
 ### `kg_put_node(session_id, level, id, gist, notes?, touches?)`
 
-Creates or updates a node. If the node exists, fields are merged. If the node was archived, it's automatically unarchived. Saves to disk immediately (write-through).
+Creates or updates a node. If the node exists, fields you omit stay as they are, but `notes` and `touches` you send **replace** the stored lists: to add a note, read the node (`kg_read(ids=[...])`) and send the full list. If the node was archived, it's automatically unarchived. Saves to disk immediately (write-through).
+
+**Refused writes (since 0.10.1).** A write built on a stale or partial view of an existing node is not applied: the node changed since this session last saw it (another session, a chore, or the visual editor wrote it), or the write would replace notes or touches this session has never read in their current form. The answer starts with `NOT WRITTEN`, gives the reason and shows the node as it stands; that counts as a full read, so merging your change into it and calling again goes through.
 
 **Parameters:**
 | Param | Type | Required | Description |

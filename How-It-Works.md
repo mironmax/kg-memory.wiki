@@ -186,6 +186,6 @@ Session tracking for sync (`kg_sync`) is handled at the application level, not t
 - Thread-safe via a `threading.RLock` on the graph store; the session registry has its own lock (since 0.9.44)
 - Every save is atomic (temp file, fsync, rename); a failed save keeps the graph marked unsaved, so it is retried and flushed at shutdown
 - Multiple sessions, from Claude Code and Codex alike, can read and write simultaneously
-- Last write wins on a node: two agents editing the same node from stale reads can drop one another's change. Optimistic concurrency on node writes is planned
+- Two agents editing one node are arbitrated optimistically (since 0.10.1): `kg_put_node` refuses a write built on a stale view (the node changed since this session last saw it) or a partial one (it would replace notes or touches this session never read), and returns the node as it stands so the agent can merge and write again. Notes and touches you send replace the stored lists, so to add a note, read the node and send the full list
 - The `kg_sync` tool lets sessions pull changes made by other sessions
 - The concurrent parts were modelled in Lean and reproduced against the real code (`formal/` in the repository)
