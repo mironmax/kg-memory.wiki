@@ -29,7 +29,7 @@ codex plugin marketplace add mironmax/claudecode-plugins
 codex plugin add knowledge-graph@maxim-plugins
 ```
 
-**Then trust the hooks.** Codex keeps a plugin's hooks off until you approve them: run `/hooks` in Codex, trust the knowledge-graph hooks, and start a new session. Until you do, the `kg_*` tools work but nothing arrives on its own, and the agent's first `kg_read` tells it so.
+**Then trust the hooks.** Codex keeps a plugin's hooks off until you approve them: run `/hooks` in Codex, trust the knowledge-graph hooks, and start a new session. Until you do, the `kg_*` tools work but nothing arrives on its own, and the agent's first `kg_read` tells it so. Codex records trust against each hook's content, so a plugin update that changes the hooks asks for approval again: after updating, check `/hooks`.
 
 With the hooks on, Codex gets the same preload (sized to Codex's smaller hook limit, 8,000 characters), prompt recall, and file recall, including files edited with `apply_patch` and files read through the shell. Codex runs web search as a hosted tool that never reaches a hook, so there are no capture nudges for web research. Both harnesses use the one local server: a lesson captured in Codex is recalled in Claude Code, and the other way round.
 
