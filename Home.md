@@ -1,22 +1,33 @@
-# Knowledge Graph Plugin for Claude Code
+# Knowledge Graph memory for Claude Code and Codex
 
-Gives Claude a persistent memory that survives across sessions — not flat notes, but a graph of distilled insights connected by typed relationships.
+Gives a coding agent a persistent memory that survives across sessions — not flat notes, but a graph of distilled insights connected by typed relationships. Claude Code and Codex CLI run the same plugin against one local server, so what one learns the other recalls.
 
 ## Quick Install
+
+**Claude Code**
 
 ```bash
 /plugin marketplace add mironmax/claudecode-plugins
 /plugin install knowledge-graph@maxim-plugins
 ```
 
-Restart Claude Code. The plugin's bundled hooks auto-load on session start: memory is preloaded into context before the first message, each prompt surfaces matching memory automatically, and repeated re-reading of uncaptured knowledge earns a capture nudge.
+Restart Claude Code.
+
+**Codex CLI**
+
+```bash
+codex plugin marketplace add mironmax/claudecode-plugins
+codex plugin add knowledge-graph@maxim-plugins
+```
+
+Then run `/hooks` in Codex, trust the knowledge-graph hooks, and start a new session. Codex keeps a plugin's hooks off until you approve them.
+
+The bundled hooks do the rest: memory is preloaded before the first message, each prompt and each file the agent touches brings back the memory that fits, and knowledge re-derived again and again earns a capture nudge.
 
 **Also do this:**
-- Disable built-in auto-memory — ⚙ Settings → Memory → toggle **Auto-memory off**. Without this, two memory systems run in parallel and write conflicting entries.
-- Enable plugin auto-updates — `/plugin` → **Marketplaces** → `maxim-plugins` → **Enable auto-update**. Third-party marketplaces are off by default. See [[Installation#enable-auto-updates-recommended]].
-- Install the quota-aware status line — it persists your rolling 5h/7d subscription usage to `~/.claude/last-limits.json`, the only channel through which Claude can read its own remaining budget and pace a long session against it. See [[Installation#session-limits-and-the-status-line-recommended]].
-
-**Optional:** for `kg-memory` / `kg-visual` shell commands (manage the server from your terminal), see [[Installation]].
+- Turn off the harness's own memory, or two systems write conflicting entries. Claude Code: ⚙ Settings → Memory → **Auto-memory off**. Codex: its `memories` feature is off by default; leave it off.
+- Enable plugin auto-updates in Claude Code: `/plugin` → **Marketplaces** → `maxim-plugins` → **Enable auto-update** (off by default for third-party marketplaces). See [[Installation#enable-auto-updates-recommended]].
+- Install the quota-aware status line (Claude Code): it persists your rolling 5h/7d usage to `~/.claude/last-limits.json`, the only channel through which the agent can read its own remaining budget. See [[Installation#session-limits-and-the-status-line-recommended]].
 
 See [[Installation]] for full setup, [[Skills Reference]] for usage, or browse the full wiki.
 
@@ -24,25 +35,31 @@ See [[Installation]] for full setup, [[Skills Reference]] for usage, or browse t
 
 ## Is This For Me?
 
-- You use Claude Code regularly across sessions
+- You use Claude Code or Codex regularly across sessions
 - You find yourself re-explaining the same context, patterns, or decisions
-- You want Claude to remember your preferences and project quirks over time
+- You want the agent to remember your preferences and project quirks over time
+- You use both harnesses and want them to share what they learn
 
-A local Python server holds the memory — the plugin starts and manages it automatically; you just need Python 3.10+ installed.
+A local Python server holds the memory. The plugin starts and manages it; you need Python 3.10+ installed.
 
-The value depends on how well Claude captures useful knowledge vs. noise — this improves as the graph matures.
+The value depends on how well the agent captures useful knowledge rather than noise. It improves as the graph matures, and the graph tends itself.
 
 ---
 
 ## How It Works (brief)
 
-A local MCP server (Python/FastAPI, port 8765) stores a knowledge graph as JSON files at `~/.knowledge-graph/`. Two storage levels: **user** (cross-project wisdom) and **project** (codebase-specific). Claude reads and writes nodes and edges representing insights, patterns, and relationships.
+A local MCP server (Python/FastAPI, port 8765) stores the knowledge graph as JSON files under `~/.knowledge-graph/`. Two levels hold the memory: **user** (cross-project wisdom) and **project** (codebase-specific). A third, **maintain**, is the maintenance agent's own craft memory. The agent reads and writes nodes and edges representing insights, patterns, and relationships.
 
-**Memory arrives preloaded** (0.9.17+, compact core since 0.9.19): a session-start hook injects the top-scored nodes of both graphs into Claude's context before the first message — related nodes clustered together, hubs first, zero tool calls, under a 10K-char budget that keeps hook context inline. A user-visible one-liner confirms the load. The full graph is one `kg_read(session_id)` away, and it never repeats what the preload already showed.
+**Memory arrives at three moments, none of them asked for.**
+- *Session start:* a hook injects the top-scored nodes of both graphs before the first message: hubs first, related nodes clustered, within a character budget that keeps hook context inline (10K in Claude Code, 8K in Codex). The full graph is one `kg_read` away and never repeats what the preload showed.
+- *Each prompt:* the prompt is matched against the graph server-side, and relevant unseen gists ride in with it.
+- *Each file:* when the agent reads or edits a file, the nodes that name it arrive with the tool result.
 
-**Memory works ambiently** (0.9.24–25): each prompt is matched against the graph server-side, and relevant unseen gists ride in with the prompt — recall at the moment of relevance, no tool calls. In the other direction, the server counts what Claude reads and fetches; when the same uncovered file or URL is re-derived across sessions, a one-time nudge suggests capturing the bottom line. And every read carries a per-graph `DEBT:` line, so the memory itself says when it needs tending — `/kg-maintain` runs the bounded pass that pays it down.
+In the other direction, the server counts what the agent reads and fetches; when the same uncovered file or URL is re-derived across sessions, a one-time nudge suggests writing the bottom line down.
 
-**Key mechanics:** In-memory graph with write-through persistence (every mutation saved immediately to disk). Self-balancing memory within a fixed character budget (17,500 per level): active nodes are archived when the graph exceeds it, and **refilled** — the highest-scored archived nodes promoted back automatically — whenever budget frees up; long-unused archived nodes are orphaned when they exceed 30% of the budget. Orphaned nodes vanish from the graph view but remain searchable and can be chain-recalled. Archival scoring blends recency, connectedness, and **usefulness** — explicit `kg_useful` endorsements the agent gives at session wrap-up to the nodes that actually helped. Malformed nodes are healed automatically on load. Multi-session aware — parallel Claude Code instances share the same server.
+**The memory tends itself.** Every read carries a per-graph `DEBT:` line: oversized gists, unconnected nodes, long or dated ids, touches that no longer resolve, episodes waiting to be lifted into a principle, and time since the last pass. If you switch chores on, the server pays that debt down while you work: small detached maintenance runs through Claude Code or Codex, each gated on its own subscription's limits.
+
+**Key mechanics:** an in-memory graph with write-through persistence (every mutation saved to disk at once, atomically). A fixed character budget per level (17,500): active nodes are archived when the graph exceeds it and **refilled** when room frees up. Archival scoring blends recency, connectedness and **usefulness**: explicit `kg_useful` endorsements for the nodes that actually helped. Archived nodes stay searchable and are promoted back when read. Many sessions, from either harness, share one server.
 
 **Stack:** Python, FastAPI, MCP over stateless HTTP, JSON file storage. No databases, no cloud, fully local.
 
@@ -50,16 +67,15 @@ A local MCP server (Python/FastAPI, port 8765) stores a knowledge graph as JSON 
 
 ## How It Compares
 
-Three memory approaches exist for Claude Code — each with a different philosophy:
-
 | | KG Memory (this plugin) | Claude Code Auto-Memory | MemPalace |
 |---|---|---|---|
 | **Structure** | Graph — nodes + typed edges | Flat markdown files + index | Spatial hierarchy (wings/rooms) |
 | **Storage** | Compressed insights (gist + notes) | Short markdown summaries | Verbatim transcripts, never summarized |
 | **Relationships** | First-class — explicit labeled edges | None | Implicit via spatial co-location |
 | **Architecture/code patterns** | Yes — core use case | Explicitly excluded | Yes |
-| **Auto-compaction** | Yes — scores by recency/connectedness (+ resurrection pass) | No — manual curation | No — grows unbounded |
-| **Multi-session sync** | Yes — shared server + `kg_sync()` | No | No |
+| **Recall timing** | Session start, each prompt, each file touched | Session start | On query |
+| **Self-maintenance** | Yes — debt signal, background chores | No — manual curation | No — grows unbounded |
+| **Harnesses** | Claude Code and Codex, one shared memory | Claude Code | Any MCP client |
 | **Infrastructure** | Local Python server | Just files on disk | ChromaDB + SQLite |
 
 - **Auto-Memory** bets on simplicity — flat files, low overhead. Good for preferences. No structural awareness of how knowledge relates.
@@ -74,15 +90,16 @@ See [[Design Decisions]] for the full comparison.
 
 | Page | What's In It |
 |------|-------------|
-| [[Installation]] | Full setup steps, permissions, troubleshooting |
-| [[How It Works]] | Architecture, data flow, compaction, two-level model |
+| [[Installation]] | Setup for Claude Code and Codex, permissions, troubleshooting |
+| [[How It Works]] | Architecture, data flow, recall, compaction, maintenance, harnesses |
 | [[Server Management]] | Start/stop/status, logs, systemd, troubleshooting |
 | [[Knowledge Graph API]] | All MCP tools with inputs, outputs, examples |
-| [[Skills Reference]] | Scout, extract, memory skills — when and how to use |
+| [[Skills Reference]] | Core, maintain, scout, extract, ops — when and how to use |
 | [[Visual Editor]] | Setup, features, limitations |
 | [[Data and Backup]] | File locations, crash protection, recovery, git auto-commit setup |
-| [[Configuration]] | Environment variables, defaults, what's tunable |
+| [[Configuration]] | Environment variables, chores, what's tunable |
 | [[Design Decisions]] | Why JSON, why stateless HTTP, why compress-on-entry |
+| [[Research]] | What the 2026 agent-memory literature says, read against this system |
+| [[Direction]] | Where the project stands and where it is going |
 
 ---
-

@@ -14,11 +14,28 @@
 # 4. Restart Claude Code
 ```
 
-**That's it.** The plugin ships hidden skills that auto-load behavioral rules into every session, plus bundled hooks: a SessionStart hook that **starts the local memory server automatically** when it's down (the very first run also builds its Python environment, ~1 minute) and preloads your memory into context, a UserPromptSubmit hook that surfaces memory matching each prompt, and a PostToolUse hook that nudges a capture when knowledge is being re-derived. No setup script, no `~/.claude/settings.json` edits, no version-stamped paths to remember.
+**That's it.** The plugin ships hidden skills that auto-load behavioral rules into every session, plus bundled hooks: a SessionStart hook that **starts the local memory server automatically** when it's down (the very first run also builds its Python environment, ~1 minute) and preloads your memory into context, a UserPromptSubmit hook that surfaces memory matching each prompt, and a PostToolUse hook that brings up the memory about a file the agent reads or edits, and nudges a capture when knowledge is being re-derived. No setup script, no `~/.claude/settings.json` edits, no version-stamped paths to remember.
 
 > **First session note:** if the server was still warming up when your session connected, the `kg_*` tools may show as offline. Once the server is up (a few seconds; ~1 min on the very first run), run `/mcp`, select `plugin:knowledge-graph:kg`, and hit **Reconnect** — tools work immediately after. This only happens when a session starts while the server is down.
 
 > Already in a session and don't want to restart? Run `/reload-plugins` to activate everything immediately.
+
+## Codex CLI
+
+Codex installs the same plugin, unchanged, from the same marketplace:
+
+```bash
+codex plugin marketplace add mironmax/claudecode-plugins
+codex plugin add knowledge-graph@maxim-plugins
+```
+
+**Then trust the hooks.** Codex keeps a plugin's hooks off until you approve them: run `/hooks` in Codex, trust the knowledge-graph hooks, and start a new session. Until you do, the `kg_*` tools work but nothing arrives on its own, and the agent's first `kg_read` tells it so.
+
+With the hooks on, Codex gets the same preload (sized to Codex's smaller hook limit, 8,000 characters), prompt recall, and file recall, including files edited with `apply_patch` and files read through the shell. Codex runs web search as a hosted tool that never reaches a hook, so there are no capture nudges for web research. Both harnesses use the one local server: a lesson captured in Codex is recalled in Claude Code, and the other way round.
+
+Codex's own `memories` feature is off by default; leave it off for the same reason as Claude Code's auto-memory below.
+
+To remove: `codex plugin remove knowledge-graph@maxim-plugins`. Your data stays in `~/.knowledge-graph/`.
 
 ## Disable Built-in Auto-Memory
 
@@ -162,17 +179,17 @@ Full rationale and the pacing practice: [recommended user-level setup](https://g
 
 ## How It Works (No Setup Needed)
 
-The plugin ships five skills. Their descriptions auto-load into Claude's context every session — one is hidden (auto-load only), four are also user-invocable via `/skill <name>`:
+The plugin ships five skills. Their descriptions auto-load into the agent's context every session — one is hidden (auto-load only), four are also user-invocable (`/<name>` in Claude Code; in Codex, ask for the skill by name):
 
 | Skill | Role | What it carries |
 |---|---|---|
 | `kg-core` | Hidden (auto-load) | The memory doctrine: session protocol, recall, capture, search below the surface |
-| `kg-maintain` | Auto-load + `/skill kg-maintain` | Bounded maintenance pass paying down the graph's DEBT line, reactive triggers |
-| `kg-scout` | Auto-load + `/skill kg-scout` | Tension-driven history mining from past sessions |
-| `kg-extract` | Auto-load + `/skill kg-extract` | Codebase architecture mapping into the project graph |
-| `kg-ops` | Auto-load + `/skill kg-ops` | Operations runbook: updates, server lifecycle, Desktop/Cowork, backup, troubleshooting |
+| `kg-maintain` | Auto-load + `/kg-maintain` | Bounded maintenance pass paying down the graph's DEBT line, reactive triggers |
+| `kg-scout` | Auto-load + `/kg-scout` | Tension-driven history mining from past Claude Code sessions |
+| `kg-extract` | Auto-load + `/kg-extract` | Codebase architecture mapping into the project graph |
+| `kg-ops` | Auto-load + `/kg-ops` | Operations runbook: updates, server lifecycle, Desktop/Cowork, Codex, chores, backup, troubleshooting |
 
-Each description is under 1,536 chars — the per-skill hard limit enforced by Claude Code. The plugin also ships `hooks/hooks.json` with three hooks: SessionStart (`kg-autostart.sh` — server autostart + memory preload), UserPromptSubmit (`kg-remind.sh` — prompt-matched recall, with staged reminders as the fallback), and PostToolUse (`kg-tool-event.sh` — capture nudges on proven re-derivation). All skills and hooks activate automatically when the plugin is enabled — no manual configuration required.
+Each description is under 1,536 chars — the per-skill hard limit enforced by Claude Code. The plugin also ships `hooks/hooks.json` with three hooks, shared by both harnesses: SessionStart (`kg-autostart.sh` — server autostart + memory preload), UserPromptSubmit (`kg-remind.sh` — prompt-matched recall, with staged reminders as the fallback), and PostToolUse (`kg-tool-event.sh` — file recall, and capture nudges on proven re-derivation). All skills and hooks activate automatically when the plugin is enabled — no manual configuration required.
 
 ## Optional: `kg-memory` and `kg-visual` Shell Commands
 
@@ -188,7 +205,7 @@ This symlinks two commands into `~/.local/bin/`:
 - `kg-memory {start,stop,status,restart,logs}` — manage the MCP server
 - `kg-visual {start,stop,status,restart,logs}` — manage the visual editor (browser UI on port 8766)
 
-Make sure `~/.local/bin` is in your `PATH`. The script also cleans up the legacy UserPromptSubmit hook entry that older versions of the plugin wrote into `~/.claude/settings.json`, so it's safe to run on upgrades.
+Make sure `~/.local/bin` is in your `PATH`. With Codex only, the plugin lives under `~/.codex/plugins/cache/maxim-plugins/knowledge-graph/`; run the same script from there. The script also cleans up the legacy UserPromptSubmit hook entry that older versions of the plugin wrote into `~/.claude/settings.json`, so it's safe to run on upgrades.
 
 > Upgrading from an older install? Running `install_command.sh` once is the recommended cleanup step — it removes the legacy hook entry from `~/.claude/settings.json` so you don't get double reminders.
 
@@ -203,11 +220,13 @@ By default, Claude Code will ask permission for each MCP tool call. To skip thes
       "mcp__plugin_knowledge-graph_kg__kg_read",
       "mcp__plugin_knowledge-graph_kg__kg_put_node",
       "mcp__plugin_knowledge-graph_kg__kg_put_edge",
+      "mcp__plugin_knowledge-graph_kg__kg_rename_node",
       "mcp__plugin_knowledge-graph_kg__kg_sync",
       "mcp__plugin_knowledge-graph_kg__kg_search",
       "mcp__plugin_knowledge-graph_kg__kg_delete_node",
       "mcp__plugin_knowledge-graph_kg__kg_delete_edge",
-      "mcp__plugin_knowledge-graph_kg__kg_progress"
+      "mcp__plugin_knowledge-graph_kg__kg_progress",
+      "mcp__plugin_knowledge-graph_kg__kg_useful"
     ]
   }
 }
@@ -249,7 +268,10 @@ In Claude Code, run `/context` and confirm the plugin's skills (`kg-core`, `kg-m
 - Verify the plugin is enabled: `/plugin list`
 - Confirm the server is running: `curl http://127.0.0.1:8765/health`
 
-**Claude doesn't auto-load graph**
+**Codex: tools work, but no preload or recall**
+- The plugin's hooks are not trusted yet. Run `/hooks` in Codex, trust the knowledge-graph hooks, start a new session.
+
+**Agent doesn't auto-load graph**
 - Check `/context` — the plugin's skills (`kg-core`, `kg-maintain`, etc.) should appear.
 - If skills are missing, the plugin may not be enabled: check `/plugin list`.
 - If the reminder hook isn't firing, run `/reload-plugins` once to pick up the bundled `hooks/hooks.json`.
@@ -257,11 +279,11 @@ In Claude Code, run `/context` and confirm the plugin's skills (`kg-core`, `kg-m
 **Two reminders firing per prompt (upgrade artifact)**
 - Older versions of this plugin wrote the reminder hook into `~/.claude/settings.json`. The current version ships it inside the plugin instead. Run the optional `install_command.sh` once — it cleans up the legacy entry idempotently.
 
-**Claude seems confused about memory or gives inconsistent context**
-- Check if built-in auto-memory is still enabled: **⚙ Settings → Memory → Auto-memory** (should be off).
+**Agent seems confused about memory or gives inconsistent context**
+- Check that the harness's own memory is off: Claude Code **⚙ Settings → Memory → Auto-memory**; Codex's `memories` feature.
 
 ## Requirements
 
 - Python 3.10+
-- Claude Code with MCP plugin support
+- Claude Code with MCP plugin support, or Codex CLI (checked on 0.157.1)
 - No external services, databases, or API keys needed

@@ -1,6 +1,6 @@
 # Server Management
 
-The plugin's MCP server is a shared HTTP service on port 8765 used by all Claude Code sessions simultaneously. It stays running across sessions — not spawned per session. **You normally don't start it yourself:** a SessionStart hook health-checks it on every session and launches it in the background when down; the start script builds the Python environment automatically on first run (and after plugin updates, which install into a fresh directory). The hook only ever starts the server — it never stops or restarts one you're running. The commands below are for manual control.
+The plugin's MCP server is a shared HTTP service on port 8765 used by all sessions simultaneously — Claude Code, Codex and Claude Desktop alike. It stays running across sessions — not spawned per session. **You normally don't start it yourself:** a SessionStart hook health-checks it on every session and launches it in the background when down; the start script builds the Python environment automatically on first run (and after plugin updates, which install into a fresh directory). The hook only ever starts the server — it never stops or restarts one you're running. The commands below are for manual control.
 
 > **Heads up:** the optional `install_command.sh` step (one-time after `/plugin install`) is what creates the `kg-memory` and `kg-visual` shell commands referenced below. See [Installation → Optional shell commands](Installation#optional-kg-memory-and-kg-visual-shell-commands). Without it, you can still run the underlying scripts directly — see the "Without global commands" subsection.
 
@@ -56,9 +56,9 @@ The path resolves to the current installed plugin version automatically.
 
 ## Safe Restart
 
-The server is safe to restart from within Claude Code sessions:
+The server is safe to restart from within an agent session:
 
-- **`setsid`** launches the new server in its own process session — no signal propagation to Claude Code
+- **`setsid`** launches the new server in its own process session — no signal propagation to the harness
 - **`disown`** removes it from the shell's job table
 - **PID validation** before kill — verifies the PID belongs to `mcp_streamable_server` before sending SIGTERM. If the PID was recycled to another process, it refuses to kill and falls back to port-based stop
 - **Graceful SIGTERM** — sets `uvicorn.should_exit = True` for proper connection draining instead of abrupt `sys.exit()`
@@ -127,7 +127,7 @@ Re-run the `cp` only when the unit definition itself changes. Environment variab
 If graph data is lost or corrupted, use backups first (see [Data and Backup](Data-and-Backup#recovery)). If backups are unavailable, use the **kg-scout** skill to mine Claude Code's conversation history and rebuild knowledge from past sessions:
 
 ```
-/skill kg-scout
+/kg-scout
 ```
 
 Scout scans `~/.claude/projects/` JSONL files for patterns, decisions, and insights — no separate script required. Extend `cleanupPeriodDays` in `~/.claude/settings.json` to maximize the recoverable history window (see [Installation](Installation#extend-session-history-retention-recommended)).
@@ -156,7 +156,7 @@ cat ~/.local/state/knowledge-graph/mcp_server.log
 # /plugin install knowledge-graph@maxim-plugins
 ```
 
-**Claude Code can't connect**
+**The harness can't connect**
 ```bash
 # Verify server is responding
 curl http://127.0.0.1:8765/health
@@ -170,9 +170,10 @@ cat "$(find ~/.claude/plugins/cache/maxim-plugins/knowledge-graph -name .mcp.jso
 The in-memory store grows with loaded project graphs. Each project graph stays loaded once accessed. Restart the server to unload all project graphs — they reload on demand.
 
 **MCP tools go offline after restart**
-After `kg-memory restart`, Claude Code's MCP connection reference goes stale — KG tools become
-unavailable in the current session. To restore them: run `/mcp` in Claude Code, find
-`plugin:knowledge-graph:kg` in the list, and hit **Reconnect**. Tools are available again immediately.
+A quick restart (a few seconds down) is ridden out: the client reconnects per request. A long one
+— typically when the restart rebuilds the Python environment after a requirements change, ~1 min
+with the port closed — makes Claude Code's client give up. To restore the tools: run `/mcp` in
+Claude Code, find `plugin:knowledge-graph:kg`, and hit **Reconnect**. In Codex, start a new session.
 
 **Stale PID warning**
 If you see "WARNING: PID X is NOT the MCP server", the PID file contained a recycled PID. The server will automatically fall back to port-based stop. This safety check prevents accidentally killing unrelated processes.

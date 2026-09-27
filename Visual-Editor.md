@@ -107,11 +107,11 @@ Top-right indicator:
 
 | State | Meaning |
 |---|---|
-| ● Live (green) | WebSocket open — graph auto-refreshes when Claude writes memory |
+| ● Live (green) | WebSocket open — changes an agent makes to the user graph appear automatically; project-graph changes need Refresh (the editor's connection is not tied to a project yet) |
 | ● Offline (red) | WebSocket dropped — auto-reconnects every 5s |
 | ● Server down (red) | MCP server unreachable — `kg-memory start` |
 
-The WebSocket path is `/ws` on the MCP server (port 8765), proxied through the Express layer. Fixed in v0.9.7 — was permanently Offline before due to a missing ASGI route branch.
+The WebSocket path is `/ws` on the MCP server (port 8765), proxied through the editor's FastAPI backend. Fixed in v0.9.7 — was permanently Offline before due to a missing ASGI route branch.
 
 ## Project Discovery
 
@@ -150,7 +150,7 @@ kg-memory restart
 **Graph not loading**
 - Select a graph in the left panel first
 - Check logs: `kg-visual logs`, `kg-memory logs`
-- Raw data check: `curl http://127.0.0.1:8765/api/graph/read?reload=true`
+- Raw data check: `curl http://127.0.0.1:8765/api/graph/read` (what the server holds in memory; add `reload=true` only after editing files on disk, since it drops unsaved memory)
 
 **Empty project graph**
-- Project needs at least one node — use Claude to capture knowledge first
+- Project needs at least one node — let an agent capture knowledge first. The project list comes from Claude Code's session history, so a project used only from Codex does not appear yet

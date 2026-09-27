@@ -12,22 +12,26 @@ Set these before starting the server, or in the systemd service file.
 | `KG_HTTP_PORT` | `8765` | Server port |
 | `KG_HTTP_HOST` | `127.0.0.1` | Server host binding |
 | `KG_LOG_LEVEL` | `INFO` | Logging level (DEBUG, INFO, WARNING, ERROR) |
+| `KG_SAVE_INTERVAL` | `30` | Seconds between background maintenance ticks |
+| `KG_AUTOCOMMIT_INTERVAL` | `900` | Git auto-commit interval for the storage root, in seconds; `0` disables. Acts only when `~/.knowledge-graph` is a git repository |
+| `KG_CHORES` | unset | `1` switches maintenance chores on (same as `"enabled": true` in `chores.json`); `0` forces them off |
+| `CODEX_HOME` | `~/.codex` | Where the Codex runner looks for Codex's session logs (its quota reading) |
 
 **Note:** `KG_SAVE_INTERVAL` is no longer critical — write-through persistence means every mutation saves to disk immediately. The periodic save thread (30s) handles maintenance tasks only (compaction, orphan pruning).
 
 **Example:**
 ```bash
-KG_ORPHAN_GRACE_DAYS=60 kg-memory start
+KG_LOG_LEVEL=DEBUG kg-memory start
 ```
 
 Or set them in your shell profile for persistence:
 ```bash
-export KG_ORPHAN_GRACE_DAYS=60
+export KG_AUTOCOMMIT_INTERVAL=3600
 ```
 
 ## The Size Budget Is Fixed by Design
 
-The graph's size budget is **exact rendered characters**, not estimated tokens, and it is deliberately **not configurable** (the old `KG_MAX_TOKENS` variable is gone as of 0.9.16): 17,500 characters per graph level for compaction, 40,000 for a whole `kg_read` result. The estimator measures the very strings `kg_read` renders — render equals charge — so the budget arithmetic *guarantees* the output always lands inline in Claude's context instead of spilling to a persisted file. A knob would break that guarantee. If a graph ever exceeds what fits (e.g. one maintained by an older server), the output degrades gracefully: lowest-scored archived anchors are hidden first, then lowest-value edges, never active knowledge — and the output says so.
+The graph's size budget is **exact rendered characters**, not estimated tokens, and it is deliberately **not configurable** (the old `KG_MAX_TOKENS` variable is gone as of 0.9.16): 17,500 characters per graph level for compaction, 40,000 for a whole `kg_read` result. The estimator measures the very strings `kg_read` renders — render equals charge — so the budget arithmetic *guarantees* the output always lands inline in the agent's context instead of spilling to a persisted file. The session-start preload has its own ceiling, set per harness by what a hook can carry inline: 10,000 characters in Claude Code, 8,000 in Codex (whose hook limit is about 2,500 tokens). A knob would break that guarantee. If a graph ever exceeds what fits (e.g. one maintained by an older server), the output degrades gracefully: lowest-scored archived anchors are hidden first, then lowest-value edges, never active knowledge — and the output says so.
 
 ## What's Tunable vs Hardcoded
 
@@ -53,7 +57,8 @@ The graph's size budget is **exact rendered characters**, not estimated tokens, 
 | Archived budget ratio | 0.30 | Max fraction of the budget that archived anchor lines may occupy before orphaning |
 | Archived-edge weight | 0.2 | Connectedness weight of an edge to an archived neighbour (active = 1.0, orphaned = 0) |
 | Scoring formula | `0.25×recency + 0.40×connectedness + 0.35×usefulness` | Weighted sum of tie-aware percentile ranks. Connectedness = in×0.66 + out×0.33 (archived neighbours at reduced weight). Usefulness = decaying `kg_useful` endorsements (90-day half-life). |
-| Likes per session | 5 | `kg_useful` budget — endorsement, not traffic |
+| Endorsements per session | 5 guidance, 10 hard cap | `kg_useful` — endorsement, not traffic; past five the reply says how far over |
+| Preload ceiling | 10,000 chars (Claude Code), 8,000 (Codex) | Each harness's inline hook limit |
 
 These are defined in `server/core/constants.py`. You can modify them if you clone/fork the code, but they're not exposed as env vars.
 
@@ -62,15 +67,14 @@ These are defined in `server/core/constants.py`. You can modify them if you clon
 ### Default (Most Users)
 Leave everything at defaults. The system is designed to work well out of the box with small-to-medium graphs.
 
-### Heavy User (Many Projects, Long Sessions)
+### Longer Protection for New Nodes
 ```bash
-export KG_ORPHAN_GRACE_DAYS=60   # Keep archived nodes longer
-export KG_GRACE_PERIOD_DAYS=7    # Longer protection window
+export KG_GRACE_PERIOD_DAYS=10   # default 5: new nodes stay un-archivable longer
 ```
 
 ### Minimal Footprint
 ```bash
-export KG_ORPHAN_GRACE_DAYS=7    # Quick cleanup
+export KG_ORPHAN_GRACE_DAYS=90   # default 365: orphaned nodes are deleted sooner
 ```
 
 ### Debugging
@@ -78,9 +82,31 @@ export KG_ORPHAN_GRACE_DAYS=7    # Quick cleanup
 export KG_LOG_LEVEL=DEBUG        # Verbose logging
 ```
 
+## Maintenance Chores
+
+Chores are configured in `~/.knowledge-graph/chores.json` (copy `chores/chores.example.json` from the plugin). The file is re-read when it changes; no restart needed. Off by default, because chores spend quota.
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `enabled` | `false` | The switch (`KG_CHORES=1` does the same) |
+| `runner` | `auto` | Which harness runs the agent, and whose quota it spends: `auto` (Claude Code if installed, else Codex), `claude`, `codex` |
+| `model` | `claude-sonnet-5` | Model for Claude Code runs |
+| `codex_model` | Codex's default | Model for Codex runs |
+| `codex_reasoning_effort` | low (chore), medium (pass) | Effort for Codex runs |
+| `min_interval_s` / `graph_cooldown_s` / `max_per_day` | 2700 / 21600 / 8 | Spacing between chores, per graph, and per day |
+| `debt_floor` | 0.12 | A graph below this debt is left alone |
+| `max_5h` / `max_7d` | 55 / 80 | Quota gates for a chore (percent used) |
+| `gauge_max_age_s` | 5400 | A quota reading older than this refuses the run |
+| `timeout_s` | 420 | A chore still running after this is killed, with everything it started |
+| `pass_interval_days` / `pass_max_per_day` | 21 / 1 | When a graph is due a full pass |
+| `pass_max_5h` / `pass_max_7d` / `pass_pace_max` | 40 / 70 / 1.0 | Pass gates: a pass also needs the week to be running under its quota pace |
+| `pass_timeout_s` | 1500 | Pass time limit |
+
+A configured `claude_bin` or `codex_bin` pins its runner, even if the path is wrong: that surfaces as "binary missing" instead of silently spending the other subscription.
+
 ## MCP Connection Config
 
-The plugin's `.mcp.json` tells Claude Code where the server is:
+The plugin's `.mcp.json` tells the harness (Claude Code or Codex) where the server is:
 
 ```json
 {

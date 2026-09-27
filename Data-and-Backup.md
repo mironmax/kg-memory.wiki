@@ -70,7 +70,7 @@ If the process crashes mid-write, the temp file is left behind and cleaned up on
 
 ## Built-in Crash Protection
 
-Every save keeps one rolling copy of the previous good state as `<file>.prev`. This covers crash/corruption recovery but not accidental deletion or longer-term history.
+Every save keeps one rolling copy of the previous good state beside the graph, named by replacing the extension: `user.prev` for `user.json`, `graph.prev` for a project's `graph.json`. This covers crash/corruption recovery but not accidental deletion or longer-term history.
 
 ## Self-Healing on Load
 
@@ -85,7 +85,7 @@ The server repairs this automatically, in two places:
 
 Healing splits the real headline out and recovers the embedded `notes`/`touches` into their proper fields. It is **idempotent** (clean nodes are skipped, so re-running it is free) and **never overwrites data you supplied** — only fields left empty are backfilled.
 
-**What you'll see the first time you run 0.9.12:** the server log (`/tmp/mcp_server.log`) prints one line per repaired node, then a summary:
+**What you'll see the first time you run 0.9.12:** the server log (`~/.local/state/knowledge-graph/mcp_server.log`) prints one line per repaired node, then a summary:
 
 ```
 WARNING - Healed corrupt node 'some-node-id': gist 2013->482 chars, recovered 4 note(s)
@@ -95,7 +95,7 @@ INFO    - Healed 30 corrupt node(s) on load
 
 This is expected and **one-time per graph** — the next load finds clean data and does nothing. After healing, affected nodes are smaller and their previously-hidden notes reappear in `kg_read(id)` and the visual editor.
 
-> **Before upgrading, take a snapshot.** Self-healing rewrites graph files on load. The usual `<file>.prev` rolling backup still applies, but a point-in-time backup (Git or Borg, below) is cheap insurance against any data-touching change. See [Recovery](#recovery) if you ever need to roll back.
+> **Before upgrading, take a snapshot.** Self-healing rewrites graph files on load. The usual `.prev` rolling backup still applies, but a point-in-time backup (Git or Borg, below) is cheap insurance against any data-touching change. See [Recovery](#recovery) if you ever need to roll back.
 
 ## Recovery
 
@@ -103,10 +103,10 @@ From the rolling `.prev` backup (one save back):
 
 ```bash
 # Restore previous state (user graph)
-cp ~/.knowledge-graph/user.json.prev ~/.knowledge-graph/user.json
+cp ~/.knowledge-graph/user.prev ~/.knowledge-graph/user.json
 
 # Restore previous state (project graph)
-cp ~/.knowledge-graph/projects/<slug>/graph.json.prev \
+cp ~/.knowledge-graph/projects/<slug>/graph.prev \
    ~/.knowledge-graph/projects/<slug>/graph.json
 ```
 
@@ -118,14 +118,21 @@ git log --oneline user.json          # find the commit you want
 git checkout <commit> -- user.json   # restore that version
 ```
 
-After restoring, restart the MCP server (or start a new Claude Code session) to reload from disk.
+After restoring, make the running server re-read the disk — the server keeps graphs in memory, and a new session does not reload them:
+
+```bash
+curl -s 'http://127.0.0.1:8765/api/graph/read?reload=true'                          # user graph
+curl -s 'http://127.0.0.1:8765/api/graph/read?reload=true&project_path=<project-root>'  # a project graph
+```
+
+The reload lets disk win and logs any unsaved in-memory change it drops. Do not restart the server instead: shutdown writes unsaved memory back to disk, which can overwrite the file you just restored.
 
 ### Data Recovery from Session History
 
 If graph files are lost entirely, you can reconstruct knowledge from Claude Code conversation history using the **kg-scout** skill. Scout scans `~/.claude/projects/` JSONL session files for past decisions, preferences, and patterns and rebuilds knowledge graph entries from them.
 
 ```
-/skill kg-scout
+/kg-scout
 ```
 
 Scout uses a tension-driven approach — it scans session metadata first and only deep-dives into sessions that show signals of useful knowledge (decisions, corrections, recurring patterns). See [Skills Reference](Skills-Reference) for details.

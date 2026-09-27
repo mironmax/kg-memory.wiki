@@ -1,10 +1,10 @@
 # Knowledge Graph API
 
-All tools are exposed via MCP and called by Claude Code automatically. You don't call these directly — Claude does, guided by the hidden skill descriptions loaded at session start.
+All tools are exposed via MCP and called by the agent (Claude Code or Codex) automatically. You don't call these directly — the agent does, guided by the hidden skill descriptions loaded at session start.
 
-> **Memory usually arrives without any tool call at all** (0.9.17+): the SessionStart hook injects the rendered graph — including the `session_id` — into Claude's context before the first message. `kg_read` remains the fallback (server still warming up) and the API for node reads and re-reads.
+> **Memory usually arrives without any tool call at all** (0.9.17+): the SessionStart hook injects a compact core of the graph — including the `session_id` — into the agent's context before the first message. `kg_read` remains the fallback (server still warming up) and the API for node reads and re-reads.
 
-## Tools (9 total)
+## Tools (10 total)
 
 ### `kg_read(cwd?, session_id?, id?, ids?, level?)`
 
@@ -110,6 +110,22 @@ kg_put_edge(
 
 ---
 
+### `kg_rename_node(session_id, old_id, new_id, level?)`
+
+Renames a node and carries everything with it: every edge in every graph (including cross-level edges in project graphs that are not currently loaded, rewritten on disk), creation time, endorsements, archival state and version history. Sessions that already saw the node keep it as seen under its new id. This is the **only** safe way to change an id — `kg_put_node` under a new name plus `kg_delete_node` of the old one silently drops all of that, and the cross-level edges are deleted at the next load.
+
+Use it when an id carries a claim instead of naming the subject, carries a date, or when accumulated nodes reveal the vocabulary the graph actually uses. Ids are load-bearing: search weights them ×3 and recall matches them.
+
+**Parameters:**
+| Param | Type | Required | Description |
+|-------|------|----------|-------------|
+| `session_id` | string | Yes | From `kg_read`/preload |
+| `old_id` | string | Yes | Current node ID |
+| `new_id` | string | Yes | New ID: the subject in 3–5 kebab-case words, no date |
+| `level` | string | No | `user`, `project` or `maintain`; auto-resolved when omitted (a `maintain` node must name its level) |
+
+---
+
 ### `kg_delete_node(session_id, id)`
 
 Deletes a node and all edges connected to it. Automatically finds which graph (user or project) the node is in.
@@ -130,7 +146,8 @@ Deletes a specific edge. All three identifiers (from, to, rel) must match exactl
 
 Marks the nodes that **actually helped** this session — explicit usefulness endorsement that feeds archival scoring (useful knowledge stays active longer). Called toward the **end** of a session, judged against real results rather than mid-flight promise.
 
-- Budget: 5 likes per session, one vote per node per session.
+- Budget: about five per session as guidance, ten as a hard stop; one vote per node per session. Two kinds earn it: a node that **helped** (judged at wrap-up) and a node that was **missing** when it was needed (sent the moment the gap shows) — only a miss can correct a wrong archival.
+- Each endorsement is logged to `useful.jsonl` with the route by which the node reached the session (preload, full read, prompt or file recall, search, read by id), so surfaced and dug-up knowledge can be told apart.
 - Each like lands as a decaying timestamp on the node (90-day half-life).
 - Reads deliberately do **not** feed this signal — a well-formed gist never needs the full read, so read-counting would reward the weakest gists.
 - A like is not a content write: node versions, recency, and sync state are untouched.
@@ -196,17 +213,18 @@ kg_progress(session_id="abc12345", task_id="scout")
 
 ---
 
-## Server Endpoints (hooks and dispatchers, not Claude)
+## Server Endpoints (hooks and dispatchers, not the agent)
 
 Beyond the MCP tools, the server exposes REST endpoints that power the ambient
-behavior. Claude never calls these — the plugin's hooks and external
+behavior. The agent never calls these — the plugin's hooks and external
 dispatchers do:
 
 | Endpoint | Caller | Purpose |
 |----------|--------|---------|
-| `GET /api/session_bootstrap?project_path=` | SessionStart hook | Registers a session and returns the compact-core preload (≤10K chars, injectable text + stats) |
-| `POST /api/prompt_context` | UserPromptSubmit hook | Posts the raw hook payload; returns ready-to-print hook output — the full-read nudge, prompt-matched recall (≤3 unseen gists), or `{}` for "fall back to the reminder pools" |
-| `POST /api/tool_event` | PostToolUse hook (`Read\|WebFetch\|WebSearch`) | Counts the target per project; returns a capture nudge only for an uncovered target re-derived across sessions (throttled) |
+| `GET /api/session_bootstrap?project_path=` | SessionStart hook | Registers a session and returns the compact-core preload (≤10K chars in Claude Code, ≤8K in Codex; injectable text + stats) |
+| `POST /api/prompt_context` | UserPromptSubmit hook | Posts the raw hook payload; returns ready-to-print hook output — the full-read nudge, prompt-matched recall (≤4 hits), or `{}` for "fall back to the reminder pools". A prompt is also what can dispatch a maintenance chore, when chores are on |
+| `POST /api/tool_event` | PostToolUse hook (file tools, shell, `apply_patch`, web) | File recall for a file the memory names; otherwise counts the target per project and returns a capture nudge only for an uncovered target re-derived across sessions (throttled) |
+| `GET /api/graph/read?reload=true` | You, after restoring a `.prev` file | Makes the server re-read the graph files from disk; disk wins, and any unsaved in-memory change is logged as dropped |
 | `GET /api/maintenance_debt` | Maintenance dispatchers | Debt survey of every graph on disk, neediest first, project paths attached |
 | `GET /api/session_state?project_path=` | Legacy remind hook (pre-0.9.24 servers) | Full-read flag only — kept for version skew |
 | `GET /health` | Anything | Liveness + version |
@@ -215,9 +233,13 @@ The contract is deliberate: hooks post raw stdin JSON and print whatever comes
 back — every decision (matching, thresholds, throttles, wording) lives
 server-side, so hook scripts stay trivial and can never break a session.
 
+Every endpoint refuses a request whose `Host` is not local (421) and, since
+0.9.44, any cross-site browser request (`Sec-Fetch-Site: cross-site` or a
+non-local `Origin`, 403). Non-browser clients are unaffected.
+
 ## Edge and Node ID Conventions
 
-- **Node IDs:** kebab-case, descriptive, include domain hint. Good: `auth-token-refresh`. Bad: `refresh`.
+- **Node IDs:** kebab-case, 3–5 words naming the subject, no dates; the claim belongs in the gist. Good: `auth-token-refresh`. Bad: `refresh`, or `token-refresh-fails-silently-when-session-expired-2026-09`. Change an id with `kg_rename_node`, never by put + delete.
 - **Edge relationships:** kebab-case verbs. Common: `depends-on`, `requires`, `implements`, `configures`, `persists`, `calls`, `related-to`.
 - **Edges relate concepts; touches locate them.** Prefer node→node edges; a file important enough to relate to several concepts graduates to a component node. Touches work best as precise pointers with a semantic anchor: `config/prod.yaml:30-40 (upstream block)` — the next session reads 10 lines instead of the whole file.
 - **Cross-level edges are legitimate:** a project node may point up to a user-level node (`proj-decision --applies--> user-principle`). Store such edges in the **project** graph.

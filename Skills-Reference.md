@@ -1,16 +1,18 @@
 # Skills Reference
 
-The plugin ships five skills. All of their descriptions auto-load into Claude's context every session (the skill body itself loads on demand). One is hidden-only (`user-invocable: false`); four are also user-invocable via `/skill <name>` for focused passes.
+The plugin ships five skills. All of their descriptions auto-load into the agent's context every session, in Claude Code and in Codex (the skill body itself loads on demand). One is hidden-only (`user-invocable: false`); four are also user-invocable via `/skill <name>` for focused passes.
 
 > Until v0.9.30 there were three hidden skills (`kg-core`, `kg-capture`, `kg-recall`). They were collapsed into one `kg-core` following the context-engineering shift for Claude-5-generation models: judgment-based instincts over rule lists, no doctrine repeated across layers (tool mechanics live only in the kg_* tool descriptions; the session protocol lives only in the server's preload header), and roughly half the always-loaded text. An A/B bench (Sonnet, sandboxed) confirmed equal task outcomes at about half the output tokens, with zero unnecessary searching.
 
 | Skill | Hidden? | User-invocable? |
 |---|---|---|
 | `kg-core` | yes | no |
-| `kg-maintain` | no | `/skill kg-maintain` |
-| `kg-scout` | no | `/skill kg-scout` |
-| `kg-extract` | no | `/skill kg-extract` |
-| `kg-ops` | no | `/skill kg-ops` |
+| `kg-maintain` | no | `/kg-maintain` |
+| `kg-scout` | no | `/kg-scout` |
+| `kg-extract` | no | `/kg-extract` |
+| `kg-ops` | no | `/kg-ops` |
+
+In Codex the skills are listed to the agent the same way; ask for one by name.
 
 > **Note:** Claude Code enforces a per-skill description limit (currently 1,536 chars per skill). The global budget is set to 2% of context window via `skillListingBudgetFraction` in `~/.claude/settings.json` — raise this if descriptions are being truncated.
 
@@ -24,11 +26,11 @@ The plugin ships five skills. All of their descriptions auto-load into Claude's 
 - **Recall in layers** — memory is served compressed; when the preload and full read don't carry the detail but a gist points at it, fetch that node in full (batch depth reads)
 - **Capture at the moment of learning** — whatever cost effort to gain
 - **Connect rather than duplicate** — an edge beats a new node; *name things once* (a recurring entity gets one owning node; event nodes record the delta and edge to it)
-- **Search below the surface** — the render shows the top of a grown graph, not all of it; in a rich graph the needed fact is often buried under fresher work, and a node found when truly needed earns the usefulness credit that keeps it alive
+- **Search below the surface** — the render shows the top of a grown graph, not all of it; in a rich graph the needed fact is often buried under fresher work. Finding a node feeds nothing on its own: the credit that keeps a node alive is an explicit `kg_useful` endorsement — for a node that helped, or for one that was missing when it was needed
 
 **The body (loads on demand) covers:** the preload/full-read protocol and its no-preload fallback, the three-tier state model and crumb-following, the capture craft (telegraphic gists, precise touches, cross-level edges), graph levels, subagent memory sizing, and a pointer to /kg-ops for anything operational.
 
-### `kg-maintain` (also user-invocable as `/skill kg-maintain`)
+### `kg-maintain` (also user-invocable as `/kg-maintain`)
 
 **What:** A bounded, resumable maintenance pass that pays down the graph's `DEBT:` line (rendered after `HEALTH:` in every read), plus the always-on reactive triggers.
 
@@ -43,22 +45,32 @@ The plugin ships five skills. All of their descriptions auto-load into Claude's 
 pass, hard-capped categories in value order —
 1. **Entity consolidation** (exactly ONE smeared term, when the DEBT line lists any as `term×count→hub`) — confirm or anoint the hub, move the durable entity facts into it, rewrite the worst satellites to delta-only gists plus an edge to the hub. The biggest lever; may take half the pass
 2. **Oversized gists** (up to 8, longest first) — rewrite as ≤300-char headline, move detail to notes, discard no facts
-3. **Unconnected active nodes** (up to 5) — batch-read, one honest edge each; no honest edge → sharpen the gist instead
-4. **Duplicate merges** (up to 3) — verify overlap first, merge into the richer node, re-point edges
-5. **Notes hygiene** (up to 3) — changelog-style notes rewritten to current truth only
+3. **Id refinement** (up to 5, via `kg_rename_node` only) — ids name the subject in 3–5 words with no date; beyond repair, rename toward the vocabulary the graph actually uses
+4. **Unconnected active nodes** (up to 5) — batch-read, one honest edge each; no honest edge → sharpen the gist instead
+5. **Duplicate merges** (up to 3) — verify overlap first, merge into the richer node, re-point edges
+6. **Notes hygiene** (up to 3) — changelog-style notes rewritten to current truth only
 
-Then verify (re-read: DEBT factors should drop) and **stamp**: `kg_progress`
-task `"maintain"` with `last_ts` — the stamp is what resets the DEBT
-staleness factor; an unstamped pass didn't happen. Checkpointing through
-`kg_progress` makes a cut pass resumable. Bounds: ~25 kg_* calls, never
-invent facts, archived stays untouched.
+Before working the list, the pass reads the previous stamps' trail, including
+what earlier passes considered and **declined**, so it does not re-weigh the
+same merge a third time. Then it verifies (re-read: DEBT factors should drop)
+and **stamps**: `kg_progress` task `"maintain"` with counts per category and a
+`declined` list. The server writes the time — an agent has no clock — and
+only a stamped pass resets the DEBT staleness factor. Bounds: ~25 kg_* calls,
+never invent facts, archived stays untouched, and never rename, merge away or
+delete a node a live session holds.
+
+**Chores** (if switched on — see [[Configuration#maintenance-chores]]) run the
+same work in a smaller unit while you work: one category, one or two targets
+the server picks, a detached headless agent through Claude Code or Codex.
+Lessons about maintenance itself go to the `maintain` graph level, the
+maintenance agent's own memory.
 
 The skill body ships the exact **subagent dispatch prompt** — subagents get no
 preload, so the prompt carries everything needed to run the pass standalone.
 
 ## User-Invocable Skills
 
-### `/skill kg-scout`
+### `/kg-scout`
 
 **What:** Mines Claude Code conversation history for patterns and insights worth preserving in the knowledge graph.
 
@@ -87,7 +99,7 @@ preload, so the prompt carries everything needed to run the pass standalone.
 
 **Key principle:** Tension-driven investigation — no tension signal, no deep dive.
 
-### `/skill kg-extract`
+### `/kg-extract`
 
 **What:** Builds a two-tier navigation index in the project graph so future sessions can answer "should I read this file?" without opening it.
 
@@ -129,13 +141,13 @@ preload, so the prompt carries everything needed to run the pass standalone.
 
 **Key principle:** Sparse beats complete. 20 accurate nodes outperforms 50 approximate ones — noise degrades navigation.
 
-### `/skill kg-ops`
+### `/kg-ops`
 
 **What:** The operations runbook — every operational recipe in one skill, written to be agent-followable: diagnose → act → verify → undo.
 
-**Covers:** install and first run, plugin updates (shim refresh, server restart, `/mcp` reconnect), server lifecycle and logs, systemd autostart, connecting Claude Desktop / Cowork (stdio bridge setup), configuration, the [quota-gauge status line](Installation#session-limits-and-the-status-line-recommended) (how an agent reads its own 5h/7d limits), backup and restore, and troubleshooting (`-32000` errors, tools offline, stale data, broken venv after OS Python upgrades).
+**Covers:** install and first run (Claude Code and Codex, including Codex's hook trust), plugin updates (shim refresh, server restart, reconnect), server lifecycle and logs, systemd autostart, connecting Claude Desktop / Cowork (stdio bridge setup), maintenance chores and their runner, configuration, the [quota-gauge status line](Installation#session-limits-and-the-status-line-recommended) (how an agent reads its own 5h/7d limits), backup and restore, and troubleshooting (`-32000` errors, tools offline, stale data, broken venv after OS Python upgrades).
 
-**When to use:** anything operational. Telling Claude "run /kg-ops and fix the memory server" is a complete instruction — the recipes carry exact paths and commands.
+**When to use:** anything operational. Telling the agent "run /kg-ops and fix the memory server" is a complete instruction — the recipes carry exact paths and commands.
 
 **Why one skill:** skill descriptions load into every session; consolidating ops into a single runbook keeps that overhead flat while the recipe bodies load only when needed.
 

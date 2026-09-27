@@ -4,7 +4,7 @@
 
 ```
 ┌─────────────────────────────────────────────────┐
-│            Claude Code Sessions                  │
+│     Agent sessions (Claude Code, Codex CLI)      │
 │  Session A        Session B        Session C     │
 └──────┬───────────────┬────────────────┬──────────┘
        │               │                │
@@ -32,6 +32,7 @@
         ▼             ▼
 ~/.knowledge-graph/
 ├── user.json          (global)
+├── maintain.json      (maintenance agent's lessons)
 ├── sessions.json
 └── projects/
     ├── my-app/graph.json
@@ -40,7 +41,7 @@
 
 ## Two-Level Model
 
-Knowledge is split into two levels, all stored centrally:
+Knowledge is split into two levels, all stored centrally. A third level, `maintain`, holds the maintenance agent's own craft lessons; it is never preloaded, searched, or rendered with the other two, and only maintenance runs write to it.
 
 | Level | What Goes Here | Storage Location |
 |-------|---------------|-----------------|
@@ -77,11 +78,11 @@ Edges can reference node IDs or file paths directly — you don't need a node fo
 
 ## Data Flow
 
-1. **Session starts** → the SessionStart hook preloads a compact core (the top-scored nodes of both levels, ≤10K chars — the hook inline limit) plus a `session_id` into context before the first message — zero tool calls, and a user-visible one-liner confirms it. The preload names itself a partial view, and the system holds Claude to the follow-through: the server tracks whether the session has made the loud read — `kg_read(session_id)`, which renders the full graph without repeating the preloaded gists — and the per-prompt reminder hook keeps nudging until it happens. The "I have recalled KG Memories" announcement belongs to the full read, not the preload. If the server was still warming up, Claude falls back to calling `kg_read(cwd)` explicitly. Subagents never receive the preload; the main session puts the relevant gists or kg_* instructions in their dispatch prompts. Resuming, forking, or compacting a session does **not** reset memory state: the KG session is bound to the Claude session identity — and when a resume/fork mints a *new* identity, recovered from the KG markers our own renders left in the transcript, whatever `source` value the harness sends — so the seen-set and full-read state carry over: no re-nagging, no re-injecting what the context already holds (`/clear` starts genuinely fresh).
-2. **Every prompt** → the reminder hook posts the prompt to the server; until the loud read happens the answer is always the full-read nudge, and after it the server matches the prompt's terms against both graphs and injects up to 3 relevant *unseen* gists with the prompt (see "Ambient Recall and Capture" below). Nothing to say → a staged reminder from the recall/capture/wrap-up pools.
-3. **During work** → Claude calls `kg_put_node`/`kg_put_edge` to capture insights; meanwhile the tool-event hook reports what Claude reads and fetches, and the server nudges a capture when re-derivation is proven.
+1. **Session starts** → the SessionStart hook preloads a compact core (the top-scored nodes of both levels, ≤10K chars in Claude Code and ≤8K in Codex — each harness's hook limit) plus a `session_id` into context before the first message — zero tool calls, and a user-visible one-liner confirms it. The preload names itself a partial view, and the system holds the agent to the follow-through: the server tracks whether the session has made the loud read — `kg_read(session_id)`, which renders the full graph without repeating the preloaded gists — and the per-prompt reminder hook keeps nudging until it happens. The "I have recalled KG Memories" announcement belongs to the full read, not the preload. If the server was still warming up, the agent falls back to calling `kg_read(cwd)` explicitly (in Codex, that same fallback is the sign that the plugin's hooks are not trusted yet, and the read says so). Subagents never receive the preload; the main session puts the relevant gists or kg_* instructions in their dispatch prompts. Resuming, forking, or compacting a session does **not** reset memory state: the KG session is bound to the harness's session identity — and when a resume/fork mints a *new* identity, recovered from the KG markers our own renders left in the transcript, whatever `source` value the harness sends — so the seen-set and full-read state carry over: no re-nagging, no re-injecting what the context already holds (`/clear` starts genuinely fresh).
+2. **Every prompt** → the reminder hook posts the prompt to the server; until the loud read happens the answer is always the full-read nudge, and after it the server matches the prompt's terms against both graphs and injects up to 4 relevant hits with the prompt (see "Ambient Recall and Capture" below). Nothing to say → a staged reminder from the recall/capture/wrap-up pools.
+3. **During work** → the agent calls `kg_put_node`/`kg_put_edge` to capture insights; meanwhile the tool-event hook reports each file the agent reads or edits (the server answers with the memory about that file) and what it fetches (the server nudges a capture when re-derivation is proven).
 4. **Write-through** → Every mutation saves to disk immediately (atomic write: temp file + rename)
-5. **Background maintenance** → Periodic thread (30s) runs compaction and orphan pruning
+5. **Background maintenance** → Periodic thread (30s) runs compaction and orphan pruning; if chores are on, a prompt can also dispatch a small detached maintenance run (see "Chores" below)
 6. **Multi-session** → Other sessions call `kg_sync(session_id)` to get changes since their start time
 
 All operations go through the shared in-memory store. Write-through ensures disk is always up-to-date.
@@ -92,7 +93,9 @@ Since 0.9.24 the hooks are thin couriers and the server is the brain: each hook 
 
 **Recall at the prompt** (`POST /api/prompt_context`): only the humanly-typed part of the prompt participates — harness records (task notifications, image-paste placeholders, dragged file paths) carry no user intent and inject nothing, while path tokens reduce to their basename, which can still legitimately match a node's touches. The remaining text's terms (stopword-filtered, length-floored) run through the same search core as `kg_search`: tokens contribute their `./_-` subtokens, terms match through a light stem (schedule ≈ scheduling), adjacent subtokens form bigram terms whose IDF reflects co-occurrence rarity, occurrences are field-weighted (a term in a node's id or gist outweighs a passing mention in notes), and IDF is sharpened so one term naming the right node isn't outvoted by several dull ones. The injection carries the search's whole neighbourhood: matching unseen nodes with full gists, already-seen nodes as bare `id (in context)` anchors (attention re-focus at near-zero budget), and the connection edges between them — recall reads as related knowledge, not isolated lines. Three gates keep precision: a corroboration threshold decides whether the match is strong enough, an evidence gate keeps lexical strays silent (a hit must be corroborated by a second term, near-unique in the graph, or named by the node's own id/gist — one moderately common word brushing somebody's notes stays quiet), and at least one *unseen* node must be present — an all-seen match set injects nothing. Hits inject in evidence-quality order, sharpest first. Node gists never inject twice (marked seen); edge lines dedup cite-once per injection only, by design — a repeated edge is a small trace refreshing focus an earlier render may have lost.
 
-**Capture on re-derivation** (`POST /api/tool_event`, PostToolUse on `Read|WebFetch|WebSearch`): the server counts targets per project in `tool_events.json`. A nudge fires only when repetition proves a gap — a file read in a **second distinct session**, or the same URL/query hit twice — *and* no node references the target (touches, gists, notes all checked). First-time reads never nudge; noise paths (node_modules, venv, /tmp, .git…) never count; throttles cap it at one nudge per 10 minutes, three per session, one per target per day. The nudge arrives right after the tool result — while the distilled bottom line is still in working attention, capturable for the cost of one node write.
+**Recall at the file** (`POST /api/tool_event`, since 0.9.41): when the agent reads or edits a file (Read, Edit, Write, MultiEdit, NotebookEdit, Codex's `apply_patch`, and shell commands that plainly read one: `cat`, `head`, `tail`, `less`, `sed -n`, `grep`, `jq`), the server looks the file up in a reverse index of every node's `touches` (relative, `~`, absolute and `path:lines (anchor)` forms all normalise to the file) and returns the unseen nodes that name it, archived ones included and not promoted: at most 3, within 1,200 characters, at most 3 injections per session per 10 minutes. It arrives with the tool result, at the moment the agent is working on that file.
+
+**Capture on re-derivation** (`POST /api/tool_event`, PostToolUse on `Read|WebFetch|WebSearch`, and under Codex, which has no Read tool, on shell reads): the server counts targets per project in `tool_events.json`. A nudge fires only when repetition proves a gap — a file read in a **second distinct session**, or the same URL/query hit twice — *and* no node references the target (touches, gists, notes all checked). First-time reads never nudge; noise paths (node_modules, venv, /tmp, .git…) never count; throttles cap it at one nudge per 10 minutes, three per session, one per target per day. The nudge arrives right after the tool result — while the distilled bottom line is still in working attention, capturable for the cost of one node write.
 
 ## Maintenance Debt
 
@@ -102,9 +105,21 @@ Since 0.9.25 every `kg_read` and preload renders a `DEBT:` line per graph after 
 DEBT: HIGH (0.72) — 14 oversized gist(s), 7 unconnected, never maintained, active 4/7d — smeared: oxygen×48→oxygen-builder
 ```
 
-The score is staleness × activity × deficit: days since the last *stamped* maintenance pass (saturating at 14), distinct active days in the last week (read stamps + tool-event traffic), and countable wear — oversized gists (>300 chars, the known compactor-stall cause), unconnected active nodes, and **smeared terms** (since 0.9.31): an entity re-described in prose across many nodes' id+gist while one undated node plausibly owns it, rendered as `term×count→hub`. Smearing is what makes project-central vocabulary useless to search — IDF sees a saga, not a signal — and the maintain pass consolidates exactly one smeared entity per run (facts into the hub, satellites reworded to their delta plus an edge). Raw factors print next to the verdict so it can be sanity-checked at a glance. Debt factors are also how capture-doctrine changes reach old graphs: each rule lives as a factor, and the scheduled dispatcher propagates it automatically.
+The score is staleness × activity × deficit: days since the last *stamped* maintenance pass (saturating at 14), distinct active days in the last week (read stamps + tool-event traffic), and countable wear — oversized gists (>300 chars, the known compactor-stall cause), unconnected active nodes, long or dated ids (since 0.9.35), touches that no longer resolve and clusters of dated episodes waiting to be lifted into a principle (since 0.9.42), and **smeared terms** (since 0.9.31): an entity re-described in prose across many nodes' id+gist while one undated node plausibly owns it, rendered as `term×count→hub`. Smearing is what makes project-central vocabulary useless to search — IDF sees a saga, not a signal — and the maintain pass consolidates exactly one smeared entity per run (facts into the hub, satellites reworded to their delta plus an edge). Raw factors print next to the verdict so it can be sanity-checked at a glance. Debt factors are also how capture-doctrine changes reach old graphs: each rule lives as a factor, and chores propagate it automatically.
 
 `/kg-maintain` is the pass that pays debt down — bounded (capped work categories, ~25 calls), resumable (`kg_progress` cursor), and self-stamping: the pass records `kg_progress` task `"maintain"`, and only that stamp resets staleness. `GET /api/maintenance_debt` surveys every graph on disk, neediest first — the hook for any dispatcher, from an in-session maintenance subagent (the skill ships the dispatch prompt) to a scheduled tick.
+
+## Chores
+
+Since 0.9.37 the server can pay debt down while you work, if you switch it on (`~/.knowledge-graph/chores.json`, `"enabled": true`; off by default because it spends quota). A prompt arriving is the trigger: it is the one signal that means "machine awake and this graph in use". The server picks one debt category and one or two targets itself, and launches a detached headless agent with only the kg tools, so the working session spends no context on it. A **chore** is that small unit; a **pass** is the full `/kg-maintain` runbook, dispatched the same way when a graph has gone 21 days without one and the week is running under its quota pace.
+
+Guards: at most one run at a time, spacing and daily caps, a fresh quota reading required, never renaming or deleting a node a live session holds, never re-doing what an earlier pass declined, and never rewriting a node whose gist already changed twice in 30 days (repeated rewriting is the one maintenance pattern measured to degrade memory). Anchor chores repair `touches` whose files moved, using git's recorded renames; lift chores write the lesson several dated episodes share once, as a principle. Every decision, refusals included, lands in `chores.jsonl`.
+
+Since 0.10.0 a chore runs through Claude Code or Codex (`"runner"`: `auto`, `claude`, `codex`), each gated on its own subscription's limits: Claude's status-line gauge, or the ChatGPT plan's windows read from Codex's own session log.
+
+## Harnesses
+
+The server makes every decision; a harness only carries events in and context out. Claude Code and Codex CLI use the same hooks, the same skills and the same `.claude-plugin/` manifest. What differs lives in one server module, `mcp_http/harness.py`: which harness sent an event (told from the hook's transcript path, or the MCP client's User-Agent), the preload budget, whether shell reads count as reads, and the hint a Codex session gets while the plugin's hooks are untrusted. The full survey behind this split, including Cursor and Antigravity, is in the repository under `docs/harnesses/`.
 
 ## Auto-Compaction
 
@@ -114,7 +129,7 @@ Maintenance runs after every write and on the periodic background tick. At most 
 1. Score each eligible node using three percentile-ranked signals:
    - **Recency** — `max(last_write_ts, last_read_ts)`. Reading a node in full refreshes its recency.
    - **Connectedness** — Weighted in/out edges: `in_degree × 0.66 + out_degree × 0.33`. An edge to an **active** neighbour counts at full weight; an edge to an **archived** neighbour counts at 0.2 (so a cluster that archived together isn't scored as fully disconnected); edges to orphaned nodes count for nothing.
-   - **Usefulness** — decaying `kg_useful` endorsements (90-day half-life): at session wrap-up the agent marks up to 5 nodes that actually helped, judged against real results. Reads don't count — a good gist never needs the full read.
+   - **Usefulness** — decaying `kg_useful` endorsements (90-day half-life): at session wrap-up the agent marks the nodes that actually helped, judged against real results, and at the moment it notices one was missing when it was needed (about five a session, capped at ten). Reads don't count — a good gist never needs the full read.
 2. **Final score** = `0.25 × recency + 0.40 × connectedness + 0.35 × usefulness` (tie-aware percentile ranks)
 3. Archive lowest-scoring nodes until graph is under `COMPACTION_TARGET_RATIO` (0.8) of the character budget
 4. **Grace period** — Nodes created recently are never archived (see `KG_GRACE_PERIOD_DAYS`). Grace is based on creation time only — updates and reads do not reset it.
@@ -156,19 +171,21 @@ The system measures **exact rendered characters** to decide when to compact — 
 | Live edge | its citation line, charged once (cited under its first-rendered endpoint) |
 | Archived–archived edge | 0 (suppressed — a string you can't pull) |
 
-A single predicate, `core.utils.edge_is_live`, decides what counts as a live edge, and **both** the renderer and the estimator use it. The budgets are fixed by design (17,500 chars per level; 40,000 per read) — the arithmetic guarantees `kg_read` output always lands inline in Claude's context.
+A single predicate, `core.utils.edge_is_live`, decides what counts as a live edge, and **both** the renderer and the estimator use it. The budgets are fixed by design (17,500 chars per level; 40,000 per read) — the arithmetic guarantees `kg_read` output always lands inline in the agent's context.
 
 ## Transport: Stateless HTTP
 
 The server uses MCP's Streamable HTTP transport in **stateless mode**. Each request is independent — no session IDs preserved between HTTP requests by the MCP layer.
 
-This is because Claude Code's MCP client doesn't preserve session IDs between requests. The server was tested with stateful mode and it failed — Claude Code simply doesn't send the `mcp-session-id` header back.
+This is because Claude Code's MCP client doesn't preserve session IDs between requests (Codex's client works the same way against it). The server was tested with stateful mode and it failed — Claude Code simply doesn't send the `mcp-session-id` header back.
 
 Session tracking for sync (`kg_sync`) is handled at the application level, not the transport level.
 
 ## Concurrency
 
-- Thread-safe via `threading.RLock` on the graph store
-- Multiple Claude Code sessions can read/write simultaneously
-- Last write wins — no conflict resolution beyond that
+- Thread-safe via a `threading.RLock` on the graph store; the session registry has its own lock (since 0.9.44)
+- Every save is atomic (temp file, fsync, rename); a failed save keeps the graph marked unsaved, so it is retried and flushed at shutdown
+- Multiple sessions, from Claude Code and Codex alike, can read and write simultaneously
+- Last write wins on a node: two agents editing the same node from stale reads can drop one another's change. Optimistic concurrency on node writes is planned
 - The `kg_sync` tool lets sessions pull changes made by other sessions
+- The concurrent parts were modelled in Lean and reproduced against the real code (`formal/` in the repository)

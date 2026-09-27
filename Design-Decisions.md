@@ -16,7 +16,7 @@ Previous iterations used Neo4j (graph DB) and Qdrant (vector DB). They were aban
 - Human-readable — inspect or edit with any text editor
 - Version controllable — meaningful git diffs
 - No dependencies — no services to manage
-- LLM-native — Claude reads JSON fluently, no transformation needed
+- LLM-native — a model reads it (and the text rendered from it) fluently, no transformation needed
 - Portable — copy the file to backup or share
 
 **Trade-off accepted:** No transactions, no concurrent write safety beyond file locking. Mitigated by in-memory store with write-through persistence (every mutation saves immediately) (temp file + fsync + rename).
@@ -150,11 +150,27 @@ The first iteration used Gemini embeddings (3072-dimensional vectors) for semant
 1. **Cost per write** — External API call for every memory operation
 2. **Latency** — Network round-trip for embedding generation
 3. **Marginal value** — Semantic similarity doesn't reliably surface "important" knowledge. A node about Docker networking and a node about container orchestration are semantically similar, but that doesn't mean both are relevant to the current task.
-4. **The active graph is small** — Within its fixed character budget, Claude scans the entire thing in milliseconds. No retrieval algorithm needed — and the format compounds with model capability: sharper models extract more from the same compressed gists and edges.
+4. **The active graph is small** — Within its fixed character budget, the model scans the entire thing in milliseconds. No retrieval algorithm needed — and the format compounds with model capability: sharper models extract more from the same compressed gists and edges.
 
 For larger graphs (10k+ tokens), embeddings might become valuable again. But at current scale, direct loading beats semantic search.
 
-The 2026-07 search-quality work reaffirmed this from live data: when search misses a fact the graph provably holds, the root cause is usually **storage shape, not retrieval power**. Chronicle-style capture had re-described entities in prose across dozens of dated event nodes ("oxygen" appeared in 48 node texts while its hub held 4 edges), flattening the term's IDF until no lexical statistic — and no embedding — could tell the owning node from the saga. The fix went to the root instead: a *name-things-once* capture rule, a hub-mention nudge on write, and a **smeared** debt factor that has the scheduled maintenance pass consolidate one entity at a time (facts into the hub, satellites reduced to their delta plus an edge). Better storage keeps making cheap retrieval sufficient.
+The 2026-07 search-quality work reaffirmed this from live data: when search misses a fact the graph provably holds, the root cause is usually **storage shape, not retrieval power**. Chronicle-style capture had re-described entities in prose across dozens of dated event nodes ("oxygen" appeared in 48 node texts while its hub held 4 edges), flattening the term's IDF until no lexical statistic — and no embedding — could tell the owning node from the saga. The fix went to the root instead: a *name-things-once* capture rule, a hub-mention nudge on write, and a **smeared** debt factor that has the maintenance pass consolidate one entity at a time (facts into the hub, satellites reduced to their delta plus an edge). Better storage keeps making cheap retrieval sufficient.
+
+## Why One Server for Every Harness
+
+Claude Code and Codex CLI run the same plugin against the same local server, and the server makes every decision: what to preload, what a prompt or a file should recall, what maintenance is due. A harness only carries events in and context out. That is why the hook scripts, the skills and the manifest are shared unchanged, and why everything that genuinely differs fits in one module (`mcp_http/harness.py`): how to tell which harness sent an event, how much context its hooks may carry, and how it reads files. A memory that lives in the server rather than in one harness's config is also what lets two harnesses share it: a lesson captured in Codex is recalled in Claude Code.
+
+The survey that set this line, with Cursor and Antigravity as well, is in the repository under `docs/harnesses/`. Its deciding question was whether Codex can add context on every prompt; it can, and a real Codex session confirmed the rest.
+
+## Why Maintenance Fires on a Prompt, and Who Pays
+
+A graph wears: gists grow, nodes lose their edges, file pointers go stale, episodes pile up without their lesson written down. A timer on a laptop reaches each graph about once every three weeks, because the moment it needs (machine awake, quota readable, usage low) rarely arrives. A prompt arriving is the one signal that means the machine is awake and this graph is in use, so that is when the server considers one small chore.
+
+Chores spend quota, so they are off until switched on, and a run is gated on the quota of the harness that runs it, never on the one that sent the prompt: a chore run through Codex is gated on the ChatGPT plan's windows, one run through Claude Code on Claude's. Two rules come from measurement rather than taste: a chore never renames or deletes a node a live session holds (its next read would come back NOT FOUND), and nothing rewrites a node whose gist already changed twice in 30 days, because repeated in-place rewriting is the one maintenance pattern measured to degrade memory (see [[Research]]).
+
+## Why the Concurrent Parts Were Modelled
+
+Many sessions share one process, and a background thread, a chore dispatcher and request handlers all touch the same state. Reading the code finds some races; small Lean models with an exhaustive search over bounded interleavings find the ones reading misses, and print the shortest trace to the bad state. Every trace was then reproduced against the real code before it counted as a finding, and each fix ships with a test that fails on the old code. Ten findings came out of the first pass; the models also caught one candidate fix that was incomplete. The models and reproductions live in `formal/` in the repository.
 
 ## Comparison with Other Memory Systems
 
@@ -185,10 +201,10 @@ Three persistent memory systems exist for Claude Code. Understanding how they di
 
 | | KG Memory | Auto-Memory | MemPalace |
 |---|---|---|---|
-| Primary method | `kg_read` loads full graph; `kg_search` for full-text | MEMORY.md index loaded into context every conversation | Semantic search with structural filtering (wing/room/hall) |
+| Primary method | Preload at session start; recall per prompt and per file touched; `kg_read` for the full graph, `kg_search` for full-text | MEMORY.md index loaded into context every conversation | Semantic search with structural filtering (wing/room/hall) |
 | Filtering | By level (user/project), node ID, full-text | By memory type | Hierarchical: wing → room → hall narrows search space |
 | Context cost | Graph overview loaded; full nodes read on demand | Entire MEMORY.md always in context (capped at 200 lines) | Relevant verbatim chunks loaded from ChromaDB |
-| Recall benchmark | Not benchmarked | Not benchmarked | 96.6% on LongMemEval |
+| Recall benchmark | Not benchmarked; a replay harness scores recall decisions against logged endorsements | Not benchmarked | 96.6% on LongMemEval |
 
 ### Multi-session and maintenance
 
@@ -196,7 +212,9 @@ Three persistent memory systems exist for Claude Code. Understanding how they di
 |---|---|---|---|
 | Multi-session sync | Yes — shared server, `kg_sync()` for coordination | No | No |
 | Subagent support | Yes — shared server, sync after writes | No | No |
-| Compaction | Automatic — scores by recency/connectedness (+ resurrection pass) | Manual — user/agent must update or delete | None — grows unbounded |
+| Compaction | Automatic — scores by recency, connectedness and usefulness (+ resurrection and refill) | Manual — user/agent must update or delete | None — grows unbounded |
+| Maintenance | Debt signal on every read; optional background chores | Manual | None |
+| Harnesses | Claude Code and Codex CLI, one shared memory | Claude Code | Any MCP client |
 | Staleness handling | Recency factor in scoring; archived nodes preserved | Instructions say "verify before acting on memory" | No explicit mechanism |
 | Self-evolution | Explicitly designed — plugin captures improvements to its own approach | No | No |
 
