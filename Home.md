@@ -1,4 +1,4 @@
-# Knowledge Graph memory for Claude Code and Codex
+# kg-memory: knowledge-graph memory for Claude Code, Codex and Antigravity
 
 Gives a coding agent a persistent memory that survives across sessions — not flat notes, but a graph of distilled insights connected by typed relationships. Claude Code and Codex CLI run the same plugin against one local server, so what one learns the other recalls.
 
