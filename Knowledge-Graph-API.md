@@ -2,7 +2,7 @@
 
 All tools are exposed via MCP and called by the agent (Claude Code or Codex) automatically. You don't call these directly — the agent does, guided by the hidden skill descriptions loaded at session start.
 
-> **Memory usually arrives without any tool call at all** (0.9.17+): the SessionStart hook injects a compact core of the graph — including the `session_id` — into the agent's context before the first message. `kg_read` remains the fallback (server still warming up) and the API for node reads and re-reads.
+> **Memory starts with a preload** (0.9.17+): with trusted/enabled hooks, SessionStart injects a compact core and `session_id`. The agent must still make the loud full `kg_read(session_id)` before substantive work, then use node reads for detail. Without a preload, a first `kg_read` creates the session.
 
 ## Tools (10 total)
 
@@ -11,7 +11,7 @@ All tools are exposed via MCP and called by the agent (Claude Code or Codex) aut
 The primary entry point. Two modes:
 
 **Mode 1: Full graph read (no `id`/`ids`)**
-Loads both user and project graphs: active nodes rendered in cluster order (related nodes together, hubs first) with their relationships indented beneath them, archived anchors, health stats, and a per-graph `DEBT:` line (maintenance urgency with its raw factors — see [[How It Works]]). Each edge appears once, under its first-rendered endpoint. Output is guaranteed to fit inline. The first call (with `cwd`) initializes a session and returns its `session_id`.
+Loads user memory and the session's project graph when attached: active nodes in cluster order, live relationships, archived anchors, health and `DEBT:`. Each edge appears once. The full-graph render targets 40,000 characters, sized for the measured Claude Code/Codex clients. Active gists are never dropped and can exceed that target; arbitrary full-node batches have no such combined budget. A first call returns a `session_id`: with a project `cwd` it attaches project memory, without one it opens user memory only.
 
 **Mode 2: Node read (with `id`, or `ids` for a batch)**
 Returns full content — gist + notes + touches + **all of the node's edges** (the crumbs to follow next) — as compact text. Archived/orphaned nodes are promoted to active. Batch several related nodes into one `ids=[...]` call instead of sequential single reads.
@@ -19,11 +19,11 @@ Returns full content — gist + notes + touches + **all of the node's edges** (t
 **Parameters:**
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
-| `cwd` | string | First call only | Project root directory. Initializes the session. |
+| `cwd` | string | No | Project directory resolved within the user's home; may attach a project to a user-only session later. A project-bound session cannot be rebound to another project. |
 | `session_id` | string | Later calls | From the first read (or the preloaded block). Reuses the session instead of minting one per read. |
 | `id` | string | No | Node ID to read in full. |
 | `ids` | string[] | No | Several node IDs to read in one call (batch crumb-following). |
-| `level` | string | No | Hint: `"user"` or `"project"`. If omitted, searches both. |
+| `level` | string | No | `user`, `project`, or explicitly `maintain`. Default reads user/project only; maintenance memory is isolated. |
 
 **When it's called:** the loud full-graph read before substantive work (the preload is a compact core; this read renders the rest, showing preloaded gists as id-only anchors), and node reads throughout the session.
 
@@ -46,7 +46,7 @@ The query is tokenized on whitespace, and each token also contributes its `./_-`
 - **Connections between the hits** — nodes on the shortest paths linking the top hits (id + gist) plus the path edges, so the results arrive with their relationships
 - **Remaining matches** as one-line `id: gist` entries
 
-**When to use:** When a problem feels familiar, before asserting an assumption, whenever a mature graph plausibly covers the topic — in a long-lived graph the needed fact is often buried under fresher work, and finding it when it matters also feeds the usefulness signal that keeps it alive. (Duplicate checking before writes is no longer the caller's job — `kg_put_node` detects near-duplicates server-side.)
+**When to use:** When a problem feels familiar, before asserting an assumption, and before creating a node that may duplicate existing knowledge. Search reaches below the preload. The write-side duplicate nudge complements this check. Finding a node alone does not endorse it: `kg_useful` supplies that signal.
 
 ---
 
@@ -60,7 +60,7 @@ Creates or updates a node. If the node exists, fields you omit stay as they are,
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
 | `session_id` | string | Yes | From `kg_read` |
-| `level` | `"user"` or `"project"` | Yes | Storage level |
+| `level` | `user`, `project`, `maintain` | Yes | Storage level; `maintain` is the maintenance agent's craft memory |
 | `id` | string | Yes | Node ID (kebab-case) |
 | `gist` | string | Yes | Compressed headline — the core insight |
 | `notes` | string[] | No | Rationale, constraints, "why" |
@@ -92,7 +92,7 @@ Creates or updates an edge. `from` and `to` can be node IDs or file paths — no
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
 | `session_id` | string | Yes | From `kg_read` |
-| `level` | `"user"` or `"project"` | Yes | Storage level |
+| `level` | `user`, `project`, `maintain` | Yes | Storage level; `maintain` is isolated from normal memory |
 | `from` | string | Yes | Source node ID or file path |
 | `to` | string | Yes | Target node ID or file path |
 | `rel` | string | Yes | Relationship type (kebab-case) |
@@ -168,7 +168,10 @@ Marks the nodes that **actually helped** this session — explicit usefulness en
 
 ### `kg_sync(session_id)`
 
-Gets changes made by other sessions since this session's last sync. Returns diff of nodes and edges modified by other sessions.
+Gets surviving node/edge updates made by other sessions since the last sync
+(or session start before the first sync). It is not a complete change log:
+deletions and renames are not reported as tombstones. Re-read for a current
+graph view when those changes matter.
 
 **Parameters:**
 | Param | Type | Required | Description |
@@ -191,7 +194,7 @@ Tracks multi-step task progress across context compaction and session boundaries
 | `session_id` | string | Yes | From `kg_read` |
 | `task_id` | string | Yes | e.g. `"scout"`, `"extract"` |
 | `state` | object | No | Progress state to persist. Omit to read. |
-| `level` | string | No | Default: `"user"` |
+| `level` | string | No | `user`, `project`, `maintain`; default `user` |
 
 **Example (write):**
 ```
@@ -217,11 +220,10 @@ kg_progress(session_id="abc12345", task_id="scout")
 
 ---
 
-## Server Endpoints (hooks and dispatchers, not the agent)
+## Server Endpoints (hooks, editor and operations)
 
 Beyond the MCP tools, the server exposes REST endpoints that power the ambient
-behavior. The agent never calls these — the plugin's hooks and external
-dispatchers do:
+behavior. Hooks, the visual editor, dispatchers and operations scripts use these:
 
 | Endpoint | Caller | Purpose |
 |----------|--------|---------|
@@ -230,6 +232,9 @@ dispatchers do:
 | `POST /api/tool_event` | PostToolUse hook (file tools, shell, `apply_patch`, web) | File recall for a file the memory names; otherwise counts the target per project and returns a capture nudge only for an uncovered target re-derived across sessions (throttled) |
 | `GET /api/graph/read?reload=true` | You, after restoring a `.prev` file | Makes the server re-read the graph files from disk; disk wins, and any unsaved in-memory change is logged as dropped |
 | `GET /api/maintenance_debt` | Maintenance dispatchers | Debt survey of every graph on disk, neediest first, project paths attached |
+| `GET /api/projects` | Visual editor | Lists stored project graphs and recorded paths; read-only, independent of harness history |
+| `GET /api/nodes/{level}/{node_id}/score` | Visual editor | Live score factors and comparison pool without promoting or stamping a read |
+| `POST /api/nodes/rename` | Editor/operations API | Safe rename using the same store operation as `kg_rename_node` |
 | `GET /api/session_state?project_path=` | Legacy remind hook (pre-0.9.24 servers) | Full-read flag only — kept for version skew |
 | `GET /health` | Anything | Liveness + version |
 

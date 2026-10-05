@@ -2,6 +2,11 @@
 
 Gives a coding agent a persistent memory that survives across sessions — not flat notes, but a graph of distilled insights connected by typed relationships. Claude Code and Codex CLI run the same plugin against one local server, so what one learns the other recalls.
 
+This wiki tracks current main, including unreleased changes; the
+[changelog](https://github.com/mironmax/claudecode-plugins/blob/main/CHANGELOG.md)
+marks release boundaries. Antigravity CLI support is experimental;
+see [[Installation#antigravity-cli-experimental]].
+
 ## Quick Install
 
 **Claude Code**
@@ -59,30 +64,25 @@ In the other direction, the server counts what the agent reads and fetches; when
 
 **The memory tends itself.** Every read carries a per-graph `DEBT:` line: oversized gists, unconnected nodes, long or dated ids, touches that no longer resolve, episodes waiting to be lifted into a principle, and time since the last pass. If you switch chores on, the server pays that debt down while you work: small detached maintenance runs through Claude Code or Codex, each gated on its own subscription's limits.
 
-**Key mechanics:** an in-memory graph with write-through persistence (every mutation saved to disk at once, atomically). A fixed character budget per level (17,500): active nodes are archived when the graph exceeds it and **refilled** when room frees up. Archival scoring blends recency, connectedness and **usefulness**: explicit `kg_useful` endorsements for the nodes that actually helped. Archived nodes stay searchable and are promoted back when read. Many sessions, from either harness, share one server.
+**Key mechanics:** an in-memory graph with atomic write-through saves for content changes, plus periodic persistence and maintenance. A fixed character budget per level (17,500): active nodes are archived when the graph exceeds it and **refilled** when room frees up. Archival scoring blends recency, connectedness and **usefulness**: explicit `kg_useful` endorsements for the nodes that actually helped. Archived nodes stay searchable and are promoted back when read. Many sessions, from either harness, share one server.
 
-**Stack:** Python, FastAPI, MCP over stateless HTTP, JSON file storage. No databases, no cloud, fully local.
+**Stack:** Python, FastAPI, MCP over stateless HTTP, JSON files. Storage stays local; text supplied to an agent becomes part of that agent's model context.
 
 ---
 
-## How It Compares
+## Scope and trade-offs
 
-| | KG Memory (this plugin) | Claude Code Auto-Memory | MemPalace |
-|---|---|---|---|
-| **Structure** | Graph — nodes + typed edges | Flat markdown files + index | Spatial hierarchy (wings/rooms) |
-| **Storage** | Compressed insights (gist + notes) | Short markdown summaries | Verbatim transcripts, never summarized |
-| **Relationships** | First-class — explicit labeled edges | None | Implicit via spatial co-location |
-| **Architecture/code patterns** | Yes — core use case | Explicitly excluded | Yes |
-| **Recall timing** | Session start, each prompt, each file touched | Session start | On query |
-| **Self-maintenance** | Yes — debt signal, background chores | No — manual curation | No — grows unbounded |
-| **Harnesses** | Claude Code and Codex, one shared memory | Claude Code | Any MCP client |
-| **Infrastructure** | Local Python server | Just files on disk | ChromaDB + SQLite |
+KG stores distilled insights with typed relationships, then serves a bounded
+overview, prompt/file recall and on-demand search. Claude Code and Codex use
+one shared server. Useful memory depends on capture quality; compressed
+insights do not preserve a verbatim transcript.
 
-- **Auto-Memory** bets on simplicity — flat files, low overhead. Good for preferences. No structural awareness of how knowledge relates.
-- **MemPalace** bets on fidelity — store everything verbatim, organize spatially, let vector search find it. High recall accuracy, high storage cost.
-- **KG Memory** bets on compression + connections — distill insights aggressively, compensate with explicit relationships. The only system where "component A depends on service B because of decision C" is a native representation, not text sitting in a file.
+Optional maintenance spends the selected runner's quota. Archived content
+stays searchable, while orphaned content is deleted after its grace period.
+The replay harness checks retrieval decisions against logged evidence; a
+controlled with/without task-quality benchmark remains open.
 
-See [[Design Decisions]] for the full comparison.
+See [[Design Decisions]] and [[Direction]] for the design and its limits.
 
 ---
 

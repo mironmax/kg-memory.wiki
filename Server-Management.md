@@ -41,13 +41,13 @@ kg-memory commit     # Force git commit of ~/.knowledge-graph/ (only if you've g
 
 The path resolves to the current installed plugin version automatically.
 
-**Git auto-commit:** if `~/.knowledge-graph` is a git repository, `stop` and `restart` automatically commit all graph changes (throttled to once per 10 minutes); `kg-memory commit` forces one anytime. See [Data and Backup → Versioned History](Data-and-Backup#versioned-history-recommended-git) for the one-time setup.
+**Git auto-commit:** in a git-initialized storage root, the server commits changed data every 15 minutes by default and once after flushing on graceful shutdown. The helper's stop/restart backup path is throttled to 10 minutes; `kg-memory commit` forces a commit. See [Data and Backup → Versioned History](Data-and-Backup#versioned-history-recommended-git) for the one-time setup.
 
 ## What Happens on Start
 
 1. Script checks PID file — if server already running, exits
 2. Builds the Python venv if missing (first run or post-update; one-time ~1 min)
-3. Launches `mcp_streamable_server.py` via `setsid` (fully detached from calling process)
+3. Launches `mcp_streamable_server.py` detached (`setsid` on Linux, `nohup` fallback when unavailable)
 4. PID written to `.mcp_server.pid`, process disowned from shell
 5. Waits for `/health` endpoint to respond (up to 10s)
 6. Server loads user graph from `~/.knowledge-graph/user.json`
@@ -68,9 +68,12 @@ The server is safe to restart from within an agent session:
 
 | Endpoint | Purpose |
 |----------|---------|
-| `POST /` | MCP Streamable HTTP (tool calls from Claude Code) |
+| `POST /` | MCP Streamable HTTP (agent tool calls) |
 | `GET /health` | Simple health check with version, session count |
 | `GET /api/health` | Detailed health for visual editor |
+| `GET /api/projects` | Read-only stored project inventory, independent of harness history |
+| `GET /api/nodes/{level}/{id}/score` | Read-only archival/refill score inspection |
+| `POST /api/nodes/rename` | Safe node rename with reference updates |
 | `GET /api/graph/read` | REST read (visual editor). Supports `reload=true` to force disk re-read |
 | `POST /api/nodes` | REST create/update node |
 | `DELETE /api/nodes/{level}/{id}` | REST delete node |
@@ -82,7 +85,7 @@ The server is safe to restart from within an agent session:
 | `GET /api/sessions/{id}/stats` | REST session stats |
 | `WS /ws` | WebSocket for visual editor real-time updates |
 
-All endpoints require a local `Host` header (`localhost` / `127.0.0.1` / `::1`); other hosts get `421` — this closes the DNS-rebinding route around CORS. WebSocket upgrades additionally require a local (or absent) `Origin`. There is no authentication beyond that: the trust boundary is processes on your machine — see [SECURITY.md](https://github.com/mironmax/claudecode-plugins/blob/main/SECURITY.md).
+All endpoints require a local `Host` header (`localhost` / `127.0.0.1` / `::1`); other hosts get `421` — this closes the DNS-rebinding route around CORS. HTTP also refuses cross-site `Sec-Fetch-Site` and non-local `Origin` headers; WebSocket upgrades require a local (or absent) `Origin`. There is no authentication beyond that: the trust boundary is processes on your machine — see [SECURITY.md](https://github.com/mironmax/claudecode-plugins/blob/main/SECURITY.md).
 
 ## File Locations
 
@@ -124,13 +127,13 @@ Re-run the `cp` only when the unit definition itself changes. Environment variab
 
 ## Data Recovery
 
-If graph data is lost or corrupted, use backups first (see [Data and Backup](Data-and-Backup#recovery)). If backups are unavailable, use the **kg-scout** skill to mine Claude Code's conversation history and rebuild knowledge from past sessions:
+If graph data is lost or corrupted, use backups first (see [Data and Backup](Data-and-Backup#recovery)). If backups are unavailable, use **kg-scout** to mine Claude Code transcripts and Codex rollouts and rebuild knowledge from past sessions:
 
 ```
 /kg-scout
 ```
 
-Scout scans `~/.claude/projects/` JSONL files for patterns, decisions, and insights — no separate script required. Extend `cleanupPeriodDays` in `~/.claude/settings.json` to maximize the recoverable history window (see [Installation](Installation#extend-session-history-retention-recommended)).
+Scout scans the relevant harness's index and selectively reads its transcripts/rollouts — no separate recovery script required. Extend `cleanupPeriodDays` in `~/.claude/settings.json` to maximize the recoverable history window (see [Installation](Installation#extend-session-history-retention-recommended)).
 
 ## Troubleshooting
 

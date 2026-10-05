@@ -2,18 +2,27 @@
 
 ## File Locations
 
-All data is stored centrally in `~/.knowledge-graph/`. The files are plain JSON, so any file backup tool works:
+Graph and session data is stored in `~/.knowledge-graph/`, or `KG_STORAGE_ROOT`
+when configured. Files are JSON plus append-only JSONL logs:
 
 | Data | Path | Scope |
 |------|------|-------|
 | User graph | `~/.knowledge-graph/user.json` | Global, all projects |
 | Project graphs | `~/.knowledge-graph/projects/<slug>/graph.json` | Per-project |
 | Sessions | `~/.knowledge-graph/sessions.json` | Active session tracking |
+| Maintenance memory | `~/.knowledge-graph/maintain.json` | Maintenance agent's isolated craft memory |
+| Chore configuration/state | `~/.knowledge-graph/chores.json`, `chore_state.json` | Opt-in switch, runner settings and dispatch spacing |
+| Decision logs | `~/.knowledge-graph/recall.jsonl`, `useful.jsonl`, `chores.jsonl` | Recall, endorsements and maintenance audit history |
 | Tool-event counters | `~/.knowledge-graph/projects/<slug>/tool_events.json` | Per-project; feeds capture nudges + DEBT activity. Rebuilds from zero if lost |
 | Server logs | `~/.local/state/knowledge-graph/mcp_server.log` | Ephemeral |
 | Server PID | `...server/.mcp_server.pid` | Runtime |
 
 The `<slug>` is derived from the project directory name (last path component). For example, `/home/user/DevProj/my-app` → `my-app`.
+
+Slugs do not include a path hash: two project roots with the same final
+directory name map to the same disk location. Use distinct project directory
+names within one storage root; a full-path namespace in memory does not change
+this current storage limitation.
 
 ## Graph File Format
 
@@ -56,7 +65,11 @@ Both user and project graphs use the same JSON structure:
 
 ## Write-Through Persistence
 
-Every mutation (`kg_put_node`, `kg_put_edge`, `kg_delete_*`, `kg_read` with archived node promotion) saves to disk immediately via atomic write. No data loss on crash or unexpected termination.
+Content mutations and archived-node promotions trigger immediate atomic saves.
+Read timestamps and maintenance changes also use the periodic thread. Failed
+saves keep the graph dirty for retry and are logged. A crash can lose work
+that has not been successfully saved; atomic replacement protects the prior
+disk snapshot.
 
 ## Atomic Writes
 
@@ -129,7 +142,9 @@ The reload lets disk win and logs any unsaved in-memory change it drops. Do not 
 
 ### Data Recovery from Session History
 
-If graph files are lost entirely, you can reconstruct knowledge from Claude Code conversation history using the **kg-scout** skill. Scout scans `~/.claude/projects/` JSONL session files for past decisions, preferences, and patterns and rebuilds knowledge graph entries from them.
+If graph files are lost, **kg-scout** can recover insights from Claude Code
+transcripts and Codex rollouts. It reads history selectively and creates new
+entries; it does not reconstruct the exact previous graph or all its metadata.
 
 ```
 /kg-scout
@@ -160,7 +175,11 @@ You can also use `/config` in Claude Code's interactive REPL to set this via the
 
 ## Versioned History (Recommended: Git)
 
-The `.prev` backup holds exactly one previous state — it cannot undo "I deleted a node yesterday and only noticed today." For real history, **use git**. The plugin has built-in support: if `~/.knowledge-graph` is a git repository, the `kg-memory` script **auto-commits all changes on every `stop` / `restart`** (throttled to once per 10 minutes), and `kg-memory commit` forces a commit at any time.
+The `.prev` backup holds one previous state. For longer history, initialize
+git in the storage root. The server commits changed data every **15 minutes**
+by default (`KG_AUTOCOMMIT_INTERVAL=900`; `0` disables) and makes a final
+best-effort commit after flushing on graceful shutdown. The helper's stop/
+restart backup path is throttled to 10 minutes; `kg-memory commit` forces one.
 
 Setup is one-time:
 
@@ -171,12 +190,10 @@ printf '*.prev\n*.tmp\n' >> .gitignore
 git add -A && git commit -m "initial"
 ```
 
-That's it — from now on the server commits for you. If your server runs continuously (systemd) and rarely stops, add a periodic commit:
-
-```
-# crontab -e
-0 * * * * ~/.local/bin/kg-memory commit
-```
+The server timer works for continuously running services too; no additional
+commit cron is required. Uncommitted changes since the last timer tick remain
+possible after abrupt termination. Git history in the same directory is not
+an off-machine backup.
 
 Why git is the right tool here: the graphs are small, human-readable JSON, so diffs are *meaningful* — `git log -p user.json` answers "what changed in my memory this week," and recovering a single node is a `git checkout <commit> -- <file>` away. No new tools, no opaque archives.
 
@@ -193,7 +210,10 @@ Graph files are plain JSON — you can edit them with any text editor. This is i
 - Edit a gist or notes: modify the text directly
 - Unarchive: delete the `_archived` key from a node
 
-**Note:** With write-through persistence, the server saves on every mutation. If you edit files while the server is running, use the visual editor or restart the server after manual edits to reload from disk.
+Use the visual editor or MCP tools for live edits. For manual file editing,
+stop the server **before** editing, then start it; alternatively use the
+explicit disk reload described above. Restarting after an edit can flush the
+old in-memory state over your changes.
 
 ## Data Size
 

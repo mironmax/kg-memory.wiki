@@ -19,7 +19,7 @@ Previous iterations used Neo4j (graph DB) and Qdrant (vector DB). They were aban
 - LLM-native — a model reads it (and the text rendered from it) fluently, no transformation needed
 - Portable — copy the file to backup or share
 
-**Trade-off accepted:** No transactions, no concurrent write safety beyond file locking. Mitigated by in-memory store with write-through persistence (every mutation saves immediately) (temp file + fsync + rename).
+**Trade-off accepted:** no database transactions. The graph store and session registry use locks, saves use temp file + fsync + rename, and optimistic view guards refuse stale or partial node writes. Failed saves remain dirty for retry; this does not make unsaved work crash-proof.
 
 ## Why Compress on Entry, Not Retrieval
 
@@ -30,8 +30,8 @@ The previous iteration had sophisticated retrieval: inverted indexes, TF-IDF sco
 **Current approach:**
 - The LLM compresses knowledge at capture time — it's best at distillation during creation, not during search
 - Store only what truly matters (curated by AI)
-- Preload a compact core into context every session — the SessionStart hook injects the top-scored nodes under a hard 10,000-char budget (hook context stays inline only to ~10K, measured; tool results tolerate ~50K). The loud `kg_read` renders the full graph within its own 40,000-char budget, collapsing preloaded gists to id-only anchors so nothing is rendered twice — two delivery channels, one render==charge doctrine
-- No query language, no retrieval algorithms — just `kg_read()` → full context
+- Preload a compact core into context every session — the SessionStart hook injects top-scored nodes under the harness ceiling (10,000 chars in Claude Code, 8,000 in Codex). The loud `kg_read` renders the full graph within its own 40,000-char budget, collapsing preloaded gists to id-only anchors so nothing is rendered twice — two delivery channels, one render==charge doctrine
+- Direct reads for the bounded graph; shared lexical RRF search and a touches index for deeper and file-triggered recall
 
 **Why this scales:** Auto-compaction keeps the active graph under the character budget, and a reverse refill pass keeps it from sitting needlessly far *below* it. Archived nodes stay on disk with memory traces — edges to active nodes — pointing to them. When needed, `kg_read(session_id, id)` retrieves their full content and promotes them back to active.
 
@@ -58,7 +58,7 @@ Claude Code's MCP client simply doesn't preserve session IDs between requests. T
 
 **Two transports coexist:**
 - MCP tools: explicit sync via `kg_sync()` (polling)
-- Visual editor: implicit updates via WebSocket (push)
+- Visual editor: live user-graph updates via WebSocket; project changes still need Refresh
 - Same underlying store, different transport needs
 
 ## Why Two Levels (User vs Project)
@@ -71,9 +71,9 @@ Not all knowledge has the same scope or lifetime.
 
 Separating them means:
 - Project graph can be git-committed and shared (if desired)
-- User graph stays private, always
+- User graph has a separate storage scope; its text still reaches the model when the agent reads it
 - Switching projects doesn't lose personal learnings
-- Different compaction rates — project graphs can be larger if needed
+- Independent archival within the same fixed character budget for each level
 
 ## Why Edges Can Reference Non-Existent Nodes
 
@@ -87,21 +87,29 @@ Edges from active nodes to archived nodes become memory traces — visible hints
 
 ## Why Percentile Scoring for Compaction
 
-Nodes are scored for archival using: `0.33 × recency_pct + 0.66 × connectedness_pct`.
+Nodes are scored using `0.25 × recency_pct + 0.40 × connectedness_pct + 0.35 × usefulness_pct`, with tie-aware percentile ranks.
 
 **Why percentiles instead of raw values:**
 - Raw values have different scales (timestamps vs. edge counts)
 - Percentile ranking normalizes everything to 0.0–1.0
-- A node that's average on both dimensions gets ~0.5
+- Equal raw values share a percentile; contributions are comparable across all three factors
 
 **Why weighted sum, not product:**
 - Product would zero out a well-connected node with stale recency — unfair to durable foundational concepts
 - Weighted sum lets high connectedness compensate for low recency
 
-**Why connectedness is weighted 0.66:**
+**Why connectedness gets 40% of the score:**
 - It's the most objective structural signal — how many active nodes depend on or reference this one
 - In-degree (others point here) weighted higher (×0.66) than out-degree (this points elsewhere, ×0.33): incoming edges indicate the node is a dependency; outgoing edges indicate it's a consumer
 - An edge to an active neighbour counts at full weight; an edge to an archived neighbour counts at 0.2 — reduced, but not zero, so a cluster that archived together isn't scored as fully disconnected and can be refilled. Edges to orphaned nodes count for nothing.
+
+Connectedness is the larger of the weighted edge value and a hub floor:
+`0.5 × log1p(total incoming + outgoing neighbours)`. Hubs keep structural
+credit while their neighbourhood is archived. Orphan selection now uses
+the full archival score too, including endorsements.
+
+**Usefulness gets 35%:** explicit `kg_useful` endorsements decay with a
+90-day half-life. Reads affect recency but do not count as endorsements.
 
 **Why richness was dropped:**
 - Content length is a proxy for effort, not value — a crisp 80-char gist is better than a verbose one
@@ -133,15 +141,18 @@ Refill is the symmetric pass: whenever the active graph sits below the fill ceil
 - **Iterative re-scoring.** Promoting a node makes its edges live, which raises its archived neighbours' connectedness — so candidates are re-scored after every promotion. A dense cluster that archived together leads itself back: hub first, satellites re-rank to the top, satellites next.
 - **Skip, don't stop.** A top-scored candidate too large for the remaining headroom is set aside and smaller candidates behind it still promote — one oversized node can't block the whole pass.
 
-## Why Disable Built-in Auto-Memory and Avoid Project CLAUDE.md Files
+## Keep standing instructions and memory distinct
 
-Claude Code has two built-in memory mechanisms that interact poorly with the knowledge graph:
+Built-in auto-memory can duplicate or contradict the knowledge graph. The
+recommended setup disables Claude Code auto-memory and leaves Codex's
+`memories` feature off.
 
-**Built-in auto-memory** (`~/.claude/projects/*/memory/`) — runs in parallel, captures its own entries. The result is two competing memory systems with no coordination. Nodes appear in both, instructions can contradict, and every session loads context from both sources. Disabling auto-memory makes the knowledge graph the single, intentional source of truth.
-
-**Project-level CLAUDE.md files** — Claude Code loads all CLAUDE.md files it finds (global + per-project). Each one adds to the instruction set. When multiple files exist, instructions tend to contradict or duplicate. The knowledge graph is designed to carry project-specific knowledge (architecture decisions, patterns, non-obvious constraints) precisely so project-level config files aren't needed. One global `~/.claude/CLAUDE.md` containing the KG template is the recommended setup.
-
-The design goal: one memory system, one instruction source. Everything else is noise.
+Standing instructions still have a role. Keep repository conventions and
+commands in versioned `CLAUDE.md` or `AGENTS.md` guidance; keep accumulated
+insights and personal memory in KG. The
+[recommended setup](https://github.com/mironmax/claudecode-plugins/tree/main/recommended-setup)
+loads one v3 working style through the harness's supported instruction
+channel. Remove duplicate copies of that same style when migrating.
 
 ## Why No Embeddings
 
@@ -150,9 +161,9 @@ The first iteration used Gemini embeddings (3072-dimensional vectors) for semant
 1. **Cost per write** — External API call for every memory operation
 2. **Latency** — Network round-trip for embedding generation
 3. **Marginal value** — Semantic similarity doesn't reliably surface "important" knowledge. A node about Docker networking and a node about container orchestration are semantically similar, but that doesn't mean both are relevant to the current task.
-4. **The active graph is small** — Within its fixed character budget, the model scans the entire thing in milliseconds. No retrieval algorithm needed — and the format compounds with model capability: sharper models extract more from the same compressed gists and edges.
+4. **The active graph is bounded** — The model reads its compressed overview directly. Lexical search and file matching reach content below that surface, without embedding calls.
 
-For larger graphs (10k+ tokens), embeddings might become valuable again. But at current scale, direct loading beats semantic search.
+Embeddings remain a possible future experiment. The current implementation uses direct loading plus lexical retrieval; it has not established a general advantage over semantic search.
 
 The 2026-07 search-quality work reaffirmed this from live data: when search misses a fact the graph provably holds, the root cause is usually **storage shape, not retrieval power**. Chronicle-style capture had re-described entities in prose across dozens of dated event nodes ("oxygen" appeared in 48 node texts while its hub held 4 edges), flattening the term's IDF until no lexical statistic — and no embedding — could tell the owning node from the saga. The fix went to the root instead: a *name-things-once* capture rule, a hub-mention nudge on write, and a **smeared** debt factor that has the maintenance pass consolidate one entity at a time (facts into the hub, satellites reduced to their delta plus an edge). Better storage keeps making cheap retrieval sufficient.
 
@@ -172,58 +183,18 @@ Chores spend quota, so they are off until switched on, and a run is gated on the
 
 Many sessions share one process, and a background thread, a chore dispatcher and request handlers all touch the same state. Reading the code finds some races; small Lean models with an exhaustive search over bounded interleavings find the ones reading misses, and print the shortest trace to the bad state. Every trace was then reproduced against the real code before it counted as a finding, and each fix ships with a test that fails on the old code. Ten findings came out of the first pass; the models also caught one candidate fix that was incomplete. The models and reproductions live in `formal/` in the repository.
 
-## Comparison with Other Memory Systems
+## What the design trades
 
-Three persistent memory systems exist for Claude Code. Understanding how they differ clarifies where KG Memory sits and what trade-offs it makes.
+The graph preserves decisions, explanations and relationships rather than
+whole conversations. That reduces context volume and gives recall useful
+anchors, but capture is selective and can miss or distort a fact. Session
+history remains a separate recovery source.
 
-### Storage model
+A shared local server supports concurrent agents and read-only visual
+inspection. It requires a running Python service and client hooks for ambient
+recall. Stored JSON is portable, while delivery limits and lifecycle behaviour
+remain harness-specific. Antigravity's queued transport is still experimental.
 
-| Aspect | KG Memory | Claude Code Auto-Memory | MemPalace |
-|---|---|---|---|
-| Structure | Graph — nodes + typed edges | Flat markdown files + MEMORY.md index | Spatial hierarchy — wings/rooms/halls |
-| Granularity | Compressed zettelkasten-style insights (gist + notes + touches) | Short markdown files with frontmatter | Verbatim transcripts, never summarized |
-| Backend | MCP server, in-memory + write-through JSON | Plain filesystem | ChromaDB (vector) + SQLite (graph triples) |
-| Relationships | First-class — explicit labeled edges between nodes | None — flat list | Implicit via spatial co-location; cross-wing tunnels |
-
-### What gets stored
-
-| | KG Memory | Auto-Memory | MemPalace |
-|---|---|---|---|
-| Architecture / code patterns | Yes — core use case | Explicitly excluded | Yes |
-| User preferences / profile | Yes (user-level nodes) | Yes | Yes |
-| Decisions + rationale | Yes (nodes + edges) | Yes | Yes |
-| Debugging insights | Yes | Excluded ("fix is in the code") | Yes |
-| Verbatim conversations | No — compressed to insights | No — short summaries | Yes — raw transcripts |
-| File paths, git history | Yes (touches on nodes) | Explicitly excluded | Yes |
-| Cross-project wisdom | Yes (user level) | Partially (user + feedback types) | Yes (tunnels across wings) |
-
-### Retrieval
-
-| | KG Memory | Auto-Memory | MemPalace |
-|---|---|---|---|
-| Primary method | Preload at session start; recall per prompt and per file touched; `kg_read` for the full graph, `kg_search` for full-text | MEMORY.md index loaded into context every conversation | Semantic search with structural filtering (wing/room/hall) |
-| Filtering | By level (user/project), node ID, full-text | By memory type | Hierarchical: wing → room → hall narrows search space |
-| Context cost | Graph overview loaded; full nodes read on demand | Entire MEMORY.md always in context (capped at 200 lines) | Relevant verbatim chunks loaded from ChromaDB |
-| Recall benchmark | Not benchmarked; a replay harness scores recall decisions against logged endorsements | Not benchmarked | 96.6% on LongMemEval |
-
-### Multi-session and maintenance
-
-| | KG Memory | Auto-Memory | MemPalace |
-|---|---|---|---|
-| Multi-session sync | Yes — shared server, `kg_sync()` for coordination | No | No |
-| Subagent support | Yes — shared server, sync after writes | No | No |
-| Compaction | Automatic — scores by recency, connectedness and usefulness (+ resurrection and refill) | Manual — user/agent must update or delete | None — grows unbounded |
-| Maintenance | Debt signal on every read; optional background chores | Manual | None |
-| Harnesses | Claude Code and Codex CLI, one shared memory | Claude Code | Any MCP client |
-| Staleness handling | Recency factor in scoring; archived nodes preserved | Instructions say "verify before acting on memory" | No explicit mechanism |
-| Self-evolution | Explicitly designed — plugin captures improvements to its own approach | No | No |
-
-### Philosophy
-
-**KG Memory** — Compressed meaning + relationships. Value is in connections between concepts: "nodes gain meaning through edges." Zettelkasten for AI. Trade-off: high signal density but lossy — requires good judgment on what to compress and what's worth an edge.
-
-**Auto-Memory** — Lightweight persistence. Simple key-value notes, minimal overhead. Deliberately narrow scope (excludes code patterns, architecture, debugging). Trade-off: low maintenance but shallow — no relationships, no architecture knowledge.
-
-**MemPalace** — Verbatim fidelity + spatial organization. Never summarize; structure compensates for volume. Ancient memory palace metaphor applied to AI. Trade-off: high recall accuracy but high storage cost; raw text scales poorly without the supporting infrastructure.
-
-**The key split:** MemPalace bets that raw data + good search = recall. KG Memory bets that compressed insights + explicit connections = understanding. Auto-Memory bets that simplicity + minimal scope = good enough for most cases.
+Replay checks can establish that retrieval reproduces logged decisions.
+They do not establish how much memory improves task quality: the controlled
+with/without benchmark in [[Direction]] is still pending.

@@ -37,21 +37,46 @@ Both harnesses use the one local server: a lesson captured in Codex is recalled 
 |---|---|
 | MCP tools and shared memory | Yes, hooks on or off |
 | Preload and prompt recall | With trusted hooks; the preload fits Codex's 8,000-character hook limit |
-| File recall and read counting | `apply_patch` edits, and files named by absolute path to `cat`, `head`, `tail`, `less`, `sed -n`, `grep`, `jq` |
+| File recall and read counting | `apply_patch`, and explicit file operands of `cat`, `head`, `tail`, `less`, `sed -n`, `grep`, `jq`, `nl`, `rg`; relative paths need verified execution-directory evidence |
 | Web research capture nudges | No: Codex runs web search as a hosted tool that never reaches a hook |
 | `/kg-extract` | Yes |
-| `/kg-scout` | Reads Claude Code history only; no Codex rollout reader yet |
-| Visual editor | The user graph; project discovery reads Claude Code history, so Codex-only projects are missing |
+| `/kg-scout` | Reads Claude Code transcripts and Codex rollouts with per-file cursors |
+| Visual editor | Discovers stored project graphs through the server, including Codex-only projects |
 | Background maintenance | Opt-in; the chosen runner decides whose subscription it spends |
-| Codex desktop app, macOS, Windows | Not verified yet |
+| Codex desktop app | Preload and tools checked on Linux |
+| macOS, Windows | Not verified by the Linux integration tests |
 
-**Relative shell paths are skipped.** Codex's hook reports the project directory but not the directory a shell command ran in, so `cat README.md` run from a subdirectory could name a different file than the one read. Rather than recall the wrong file's memory, the plugin skips relative operands under Codex; absolute paths work. `rg` and recursive searches are not tracked.
+**Shell directories.** An explicit absolute `workdir` is used first. Otherwise the server matches the hook's inner invocation ID to an exact completed command in a bounded rollout tail and uses its execution directory. Missing, incomplete or ambiguous evidence leaves relative operands unresolved; absolute operands still work. `nl` and `rg` support explicit files with recognized options; implicit directory searches and `rg --files` are excluded.
 
 **Updating under Codex:** `codex plugin marketplace upgrade maxim-plugins`, then `codex plugin add knowledge-graph@maxim-plugins`, and check the version with `codex plugin list`. That updates the client; the shared server keeps running the old code until restarted (`kg-memory restart`, then check `/health` for the version). Check `/hooks` for changed hooks and start a new session.
 
 Codex's own `memories` feature is off by default; leave it off for the same reason as Claude Code's auto-memory below.
 
 To remove: `codex plugin remove knowledge-graph@maxim-plugins`. Your data stays in `~/.knowledge-graph/`.
+
+## Antigravity CLI (experimental)
+
+The CLI installs plugins only from a local directory:
+
+```bash
+git clone https://github.com/mironmax/claudecode-plugins
+agy plugin install "$PWD/claudecode-plugins/knowledge-graph"
+agy -p /hooks
+```
+
+`/hooks` must list `SessionStart`, `PreInvocation` and `PostToolUse`; then
+start a new conversation. Use `plugin install`, not `plugin import`. To
+update, pull and install again. It needs memory server 0.11.0 or later: an
+older running server says so at session start; restart it with
+`kg-memory restart`.
+
+Preload, prompt and file recall and all ten tools work. Large replies arrive
+through the next hook in chunks. Signed-in resume, fork, clear and compaction
+checks are still open; there is no Antigravity maintenance runner or history
+scouting. See the [Antigravity guide](https://github.com/mironmax/claudecode-plugins/blob/main/knowledge-graph/ANTIGRAVITY.md). The
+[recommended Antigravity setup](https://github.com/mironmax/claudecode-plugins/blob/main/recommended-setup/antigravity.md)
+adds the v3 style as a global rule and a quota status line, with or without
+the plugin.
 
 ## Disable Built-in Auto-Memory
 
@@ -99,11 +124,9 @@ Add this to `~/.claude/settings.json` to extend the window to 90 days:
 
 This gives scout a richer history to work with and lets you recover context from older sessions when revisiting dormant projects. See [Data and Backup](Data-and-Backup#claude-code-session-history-retention) for more detail.
 
-## Recommended Companion Practices (CLAUDE.md)
+## Recommended Companion Practices
 
-The plugin handles memory mechanics on its own — preload, full read, capture nudges all arrive via hooks and skills. Two practices sit *above* the mechanics, and they belong in your global `~/.claude/CLAUDE.md` where they shape every session's posture rather than any single tool call.
-
-Add a section like this:
+The plugin handles memory mechanics on its own — preload, full read, capture nudges all arrive via hooks and skills. Two practices sit *above* the mechanics, and they belong in standing instructions, where they shape every session's posture rather than any single tool call. The [recommended output style](https://github.com/mironmax/claudecode-plugins/tree/main/recommended-setup) carries them in its Memory section. With another style, add a section like this to your global `~/.claude/CLAUDE.md`:
 
 ```markdown
 ## Memory
@@ -151,7 +174,7 @@ Then register it in `~/.claude/settings.json` (merge into your existing JSON):
 It renders two lines:
 
 ```
-maxim@Solaris 📁 claudecode-plugins 🕐 21:21 🔗 knowledge-graph,claude-in-chrome [concise-quality-v2]
+user@host 📁 my-project 🕐 21:21 🔗 knowledge-graph [concise-quality-v3]
 ─────────────────────────────────────────────────────────────────────────────────────────────────────
 ⚡ Opus 5 │ 📊 5h:41%→02:10 7d:62%→Sun 02 │ 💾 cache:94% │ 📐 ctx:34%
 ```
@@ -288,7 +311,7 @@ In Claude Code, run `/context` and confirm the plugin's skills (`kg-core`, `kg-m
 - The plugin's hooks are not trusted yet. Run `/hooks` in Codex, trust the knowledge-graph hooks, start a new session.
 
 **Codex: no memory when a file is read through the shell**
-- Use absolute paths with the supported commands (`cat`, `head`, `tail`, `less`, `sed -n`, `grep`, `jq`): Codex does not tell hooks the shell's working directory, so relative paths are skipped.
+- Check hook trust and the file operand. Supported commands include `nl` and `rg` with explicit files. Relative paths need verified execution-directory evidence; an absolute operand is a useful diagnostic when that evidence is missing.
 
 **Agent doesn't auto-load graph**
 - Check `/context` — the plugin's skills (`kg-core`, `kg-maintain`, etc.) should appear.
@@ -304,5 +327,5 @@ In Claude Code, run `/context` and confirm the plugin's skills (`kg-core`, `kg-m
 ## Requirements
 
 - Python 3.10+
-- Claude Code with MCP plugin support, or Codex CLI (checked on 0.157.1)
+- Claude Code with MCP plugin support, or Codex CLI (port checked on 0.157.1; shell-directory resolution checked on 0.158.0)
 - No external services, databases, or API keys needed

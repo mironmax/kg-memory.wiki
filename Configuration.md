@@ -17,7 +17,9 @@ Set these before starting the server, or in the systemd service file.
 | `KG_CHORES` | unset | `1` switches maintenance chores on (same as `"enabled": true` in `chores.json`); `0` forces them off |
 | `CODEX_HOME` | `~/.codex` | Where the Codex runner looks for Codex's session logs (its quota reading). A custom value must be set in the shared server's environment too |
 
-**Note:** `KG_SAVE_INTERVAL` is no longer critical — write-through persistence means every mutation saves to disk immediately. The periodic save thread (30s) handles maintenance tasks only (compaction, orphan pruning).
+**Note:** content mutations and promotions trigger immediate saves. The
+periodic thread also persists read timestamps, maintenance changes and
+retries after failed saves, as well as compaction, refill and orphan pruning.
 
 **Example:**
 ```bash
@@ -31,7 +33,18 @@ export KG_AUTOCOMMIT_INTERVAL=3600
 
 ## The Size Budget Is Fixed by Design
 
-The graph's size budget is **exact rendered characters**, not estimated tokens, and it is deliberately **not configurable** (the old `KG_MAX_TOKENS` variable is gone as of 0.9.16): 17,500 characters per graph level for compaction, 40,000 for a whole `kg_read` result. The estimator measures the very strings `kg_read` renders — render equals charge — so the budget arithmetic *guarantees* the output always lands inline in the agent's context instead of spilling to a persisted file. The session-start preload has its own ceiling, set per harness by what a hook can carry inline: 10,000 characters in Claude Code, 8,000 in Codex (whose hook limit is about 2,500 tokens). A knob would break that guarantee. If a graph ever exceeds what fits (e.g. one maintained by an older server), the output degrades gracefully: lowest-scored archived anchors are hidden first, then lowest-value edges, never active knowledge — and the output says so.
+The graph's size budget is **exact rendered characters**, not estimated tokens,
+and is not configurable: 17,500 per level for compaction, 40,000 for the combined
+full-graph render. The estimator measures the rendered strings. These limits
+were sized for Claude Code and Codex; arbitrary batches of full-node notes and
+other MCP clients do not inherit the same inline guarantee. Preload has a
+separate ceiling: 10,000 characters in Claude Code, 8,000 in Codex. Oversized
+full graphs degrade by hiding lowest-scored archived anchors, then
+lowest-value edges, with counts and a search pointer.
+
+The 40,000-character figure is a target rather than an absolute cap: active
+gists are preserved, even if they alone exceed it. Creation grace can defer
+archival while over budget. Those renders can exceed the client's inline limit.
 
 ## What's Tunable vs Hardcoded
 
@@ -45,18 +58,18 @@ The graph's size budget is **exact rendered characters**, not estimated tokens, 
 
 | Setting | Value | Why |
 |---------|-------|-----|
-| Storage layout | `~/.knowledge-graph/projects/<slug>/graph.json` | Centralized, plain JSON |
-| User graph path | `~/.knowledge-graph/user.json` | Single shared file |
-| Sessions path | `~/.knowledge-graph/sessions.json` | Central session tracking |
+| Storage layout | `<storage-root>/projects/<slug>/graph.json` | Centralized, plain JSON; root is configurable |
+| User graph path | `<storage-root>/user.json` | Single shared file |
+| Sessions path | `<storage-root>/sessions.json` | Central session tracking |
 | Session TTL | 24 hours | Sessions expire after inactivity |
 | Session ID length | 8 hex chars | Short enough for tool args |
 | Char budget per level | 17,500 | Compaction threshold — exact rendered characters (see above) |
-| Read output ceiling | 40,000 chars | Hard cap on a `kg_read` result; degrades gracefully, never overflows |
+| Full-graph read target | 40,000 chars | Combined graph render; can overflow when active gists alone exceed it. Full-node batches have a separate size |
 | Search output ceiling | 10,000 chars | Hard cap on a `kg_search` result |
 | Compaction target ratio | 0.8 | Archiving compacts down to this fraction of the budget; refill fills back up to the same ceiling |
 | Archived budget ratio | 0.30 | Max fraction of the budget that archived anchor lines may occupy before orphaning |
 | Archived-edge weight | 0.2 | Connectedness weight of an edge to an archived neighbour (active = 1.0, orphaned = 0) |
-| Scoring formula | `0.25×recency + 0.40×connectedness + 0.35×usefulness` | Weighted sum of tie-aware percentile ranks. Connectedness = in×0.66 + out×0.33 (archived neighbours at reduced weight). Usefulness = decaying `kg_useful` endorsements (90-day half-life). |
+| Scoring formula | `0.25×recency + 0.40×connectedness + 0.35×usefulness` | Tie-aware percentile ranks. Connectedness = max(weighted in×0.66 + out×0.33, 0.5×log1p(total neighbours)); archived neighbours weight 0.2. Endorsements decay with a 90-day half-life. |
 | Endorsements per session | 5 guidance, 10 hard cap | `kg_useful` — endorsement, not traffic; past five the reply says how far over |
 | Preload ceiling | 10,000 chars (Claude Code), 8,000 (Codex) | Each harness's inline hook limit |
 
@@ -119,7 +132,10 @@ The plugin's `.mcp.json` tells the harness (Claude Code or Codex) where the serv
 }
 ```
 
-If you change `KG_HTTP_PORT`, update this file to match.
+If you change `KG_HTTP_PORT`, configure the client endpoint to match using
+its local MCP configuration or a development plugin copy. Editing the cached
+plugin's bundled file is temporary: plugin updates overwrite it. Also update
+the hook endpoint environment and the editor's `MCP_SERVER_URL`.
 
 ## Visual Editor Config
 

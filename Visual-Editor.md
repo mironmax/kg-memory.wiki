@@ -19,138 +19,258 @@ Browser (localhost:8766)
 
 The visual editor is a proxy — it stores no data. All reads/writes go through the MCP server.
 
-## Setup
+## Getting Started
+
+### Starting the Editor
+
+1. **Start MCP Server** (if not already running):
+   ```bash
+   kg-memory start
+   ```
+
+2. **Start Visual Editor**:
+   ```bash
+   kg-visual start
+   ```
+
+3. **Open in Browser**: `http://localhost:8766`
+
+### Management Commands
 
 ```bash
-kg-memory start   # start MCP server (if not running)
-kg-visual start   # start visual editor
+kg-visual start     # Start (detached)
+kg-visual stop      # Stop
+kg-visual restart   # Stop + start
+kg-visual status    # Check if running + URL
+kg-visual logs      # Tail live logs
 ```
 
-Opens at `http://localhost:8766`.
-
-### Management
-
-```bash
-kg-visual start | stop | restart | status | logs
-```
+---
 
 ## Layout
 
-Three resizable panels — drag dividers to resize:
+The editor has three resizable panels:
 
-| Panel | Default width | Contents |
-|---|---|---|
-| Left | ~200px (min 140, max 320) | Project selector list |
-| Center | flex (all remaining) | D3 force-directed graph |
-| Right | ~360px (min 240, max 600) | Node details |
+```
+┌──────────────┬─────────────────────────────┬──────────────────┐
+│  GRAPHS      │         GRAPH               │   DETAILS        │
+│  (left ~10%) │      (center, flex)         │  (right ~30%)    │
+│              │                             │                  │
+│  User Graph  │   D3 force-directed         │  Identity        │
+│  ─────────── │   canvas                    │  Description     │
+│  project-a   │                             │  Notes           │
+│  project-b   │                             │  Files           │
+│  project-c   │                             │  Connections     │
+└──────────────┴─────────────────────────────┴──────────────────┘
+```
 
-## Features
+Drag the thin divider bars between panels to resize them.
 
-### Graph Selection (Left Panel)
+---
 
-Vertical list — click to activate:
+## Selecting a Graph
 
-- **User Graph** — global cross-project knowledge
-- **Project entries** — per-project knowledge, shows N·E counts
+Click any entry in the **left panel**:
 
-Active entry has a blue left border. Projects with no graph show "no graph".
+- **User Graph** — cross-project knowledge (preferences, patterns, principles)
+- **Project entries** — project-specific knowledge; shows node/edge counts
 
-### Graph Visualization (Center)
+The selected entry is highlighted with a blue left border. The header shows which graph is active.
 
-- **Force-directed layout** — nodes repel, edges attract
-- **Zoom/pan** — scroll wheel, drag background, or toolbar buttons
-- **Node size** scales with connection count (hub nodes larger)
-- **Click node** — loads details in right panel
-- **Right-click node** — context menu
+Projects come from the memory server's stored graphs and their project-path
+metadata, so projects used only by Codex appear too. A project whose directory
+is missing is shown as unavailable. The editor falls back to Claude history
+only when talking to an older server without the projects endpoint.
 
-Node states:
+---
 
-| Style | Meaning |
+## Node Interaction
+
+### Viewing Details
+
+**Click** any node to open its details in the right panel. The panel shows:
+
+| Section | Contents |
 |---|---|
-| Green filled | Active |
-| Dark grey dashed, 50% opacity | Archived |
-| Hollow dotted, 60% opacity | Orphaned (no edges) |
-| Gold ring | Selected |
+| Identity | ID (read-only), status badges (level, archived, orphaned) |
+| Description | Gist — the one-line summary |
+| Archival score | Total score, factor ranks and contributions, expandable raw calculation |
+| Notes | Detailed notes, one per entry |
+| Files & Artifacts | Touches — related file paths |
+| Connections | All edges: outgoing (→) and incoming (←) |
 
-### Node Details (Right Panel)
+Click any peer name in **Connections** to jump selection to that node.
 
-Sections shown for the selected node:
+### Archival Score
 
-- **Identity** — ID (read-only), level/archived/orphaned badges
-- **Description** — Gist with inline pen-icon editing
-- **Notes** — List of notes with inline pen-icon editing
-- **Files & Artifacts** — Touches with inline pen-icon editing
-- **Connections** — All edges: `→ rel  peer` (outgoing) and `← rel  peer` (incoming); click peer to jump selection
+The card uses the memory server's live scorer. Its three factors are
+**recency (25%)**, **connectedness (40%)**, and **usefulness (35%)**. Each
+factor is ranked within the eligible pool in this graph; equal raw values
+share a percentile. The weighted contributions add up to a score from 0 to 1.
+Higher scores stay longer, with archival and refill also depending on the
+graph's context budget.
+
+Expand **Raw values and calculation** to see the latest write/read time,
+incoming and outgoing connection counts and weights, the hub floor, and
+explicit endorsements with their 90-day decay half-life.
+
+Active nodes show the score used for archival among eligible active nodes.
+Archived nodes show the score used for refill among eligible active and
+archived nodes. Nodes still protected by their creation grace period have a
+marked preview after that period; orphaned nodes have a preview as if recalled
+to active. The card names its comparison pool and never recalls a node.
 
 ### Inline Editing
 
-Hover any section label in the details panel — a pen icon (✎) appears. Click it to edit in place:
+Hover over the **Description**, **Notes**, or **Files** section header — a pen icon (✎) appears. Click it to edit inline:
 
-- **Gist**: ≤120 character hard limit enforced; counter turns red if over, Save blocked
-- **Notes**: one note per line (blank lines ignored)
-- **Touches**: one file path per line
+- **Gist**: A textarea with a live character counter. The server's current target is **300 characters**. Longer gists remain editable and can be saved; the counter turns red and says “over target.” The target comes from the server, and character counts match its Unicode counting.
+- **Notes**: Multi-line textarea, one note per line.
+- **Touches**: Multi-line textarea, one file path per line.
 
-Save → `POST /api/nodes` upsert → optimistic in-memory update → background graph reload.
+Click **Save** to write the change immediately, or **Cancel** to discard.
 
-**ID, level, status are read-only** — renaming an ID would orphan all edges that reference it; status is compactor-managed.
+> **ID and status are read-only in this form.** Use `kg_rename_node` to rename a node safely; it updates references. Archival and orphaning are managed by the memory server, with **Recall** available for archived nodes.
 
 ### Context Menu (Right-Click)
 
-- **Edit Node** — full modal editor
-- **Delete Node** — permanent, removes node + all edges
-- **Recall** — unarchive an archived node
-- **Create Edge** — create outgoing edge (type target ID)
+Right-click any node:
 
-### Real-Time Updates (Connection Status)
+- **Edit Node** — Full modal editor (all fields in one form)
+- **Delete Node** — Removes node and all connected edges (permanent, no undo)
+- **Recall** — Unarchive an archived node
+- **Create Edge** — Start an edge from this node to another
 
-Top-right indicator:
+---
 
-| State | Meaning |
+## Views and Search
+
+The **Visible nodes** and **All nodes** choices stay above the canvas:
+
+- **Visible nodes** is the default: active nodes and their immediate
+  neighbors. Archived neighbors appear dimmed. **Include orphaned** adds every
+  orphaned node to this view.
+- **All nodes** shows every stored node, including archived and orphaned
+  nodes. The footer reports how many nodes are shown; edges are counted as
+  drawn, hidden, or dangling when an endpoint is unavailable in this graph.
+
+Type in the search field, press **Search**, or use **Ctrl / ⌘ K** to focus it.
+Search uses `kg_search`'s matching and ranking over IDs, descriptions, notes,
+and file references. It searches every tier of the **selected graph**,
+regardless of the current view.
+
+The right panel lists matches in ranked order with matching text highlighted.
+The canvas shows the top five numbered matches and their connecting paths.
+**Show all matches** adds the remaining hits to the canvas. Select any result
+to reveal it and inspect its details, including a node hidden by the default
+view. Search, selection, view changes, and score inspection are read-only.
+
+**Clear** or **Escape** in the search field returns to the previous graph
+view. Choosing **Visible nodes** or **All nodes** also exits search. Switching
+graphs clears the query so results always belong to the selected graph.
+
+---
+
+## Creating Nodes
+
+Click **+ New Node** in the graph toolbar:
+
+- **Node ID**: kebab-case, e.g. `my-concept` (lowercase letters, digits, hyphens)
+- **Gist**: A concise summary, ideally within the server's 300-character target. The form warns above the target and still allows saving.
+- **Notes**: Optional, one per line
+- **Touches**: Optional file paths, one per line
+
+---
+
+## Creating Edges
+
+1. Right-click a node → **Create Edge**
+2. Enter the **target node ID** and a **relationship label** (kebab-case, e.g. `depends-on`)
+3. Optionally add notes
+4. Click **Create**
+
+Common relationship types: `depends-on`, `implements`, `extends`, `uses`, `instance-of`, `related-to`, `documents`, `fixes`.
+
+---
+
+## Navigation
+
+| Action | How |
 |---|---|
-| ● Live (green) | WebSocket open — changes an agent makes to the user graph appear automatically; project-graph changes need Refresh (the editor's connection is not tied to a project yet) |
-| ● Offline (red) | WebSocket dropped — auto-reconnects every 5s |
-| ● Server down (red) | MCP server unreachable — `kg-memory start` |
+| Select node | Left-click |
+| Pan | Click + drag on background |
+| Zoom | Scroll wheel, or +/− buttons |
+| Reset zoom | ⟲ button |
+| Context menu | Right-click node |
+| Move node (temp) | Drag node |
 
-The WebSocket path is `/ws` on the MCP server (port 8765), proxied through the editor's FastAPI backend. Fixed in v0.9.7 — was permanently Offline before due to a missing ASGI route branch.
+---
 
-## Project Discovery
+## Connection Status Indicator
 
-`/api/projects` scans `~/.claude/projects/` directories, decodes project paths from `.cwd` fields in session files, and loads graph stats from `~/.knowledge-graph/projects/<slug>/graph.json`. Sorted by last used.
+The dot in the top-right corner shows the WebSocket state:
 
-## Configuration
+- **● Live** (green) — WebSocket connected; changes an agent makes to the **user** graph appear automatically. Changes to a **project** graph do not arrive live yet (a known gap: the editor's connection is not tied to a project) — press **Refresh** to see them.
+- **● Offline** (red) — WebSocket dropped; auto-reconnects every 5 seconds. Changes still save correctly — you just won't see them until reconnect or Refresh.
+- **● Server down** (red) — MCP server unreachable; reads and writes will fail.
 
-| Env Variable | Default | Description |
-|---|---|---|
-| `EDITOR_PORT` | `8766` | Visual editor port |
-| `EDITOR_HOST` | `127.0.0.1` | Host binding |
-| `MCP_SERVER_URL` | `http://127.0.0.1:8765` | MCP server URL |
+If you see persistent Offline/Server down: run `kg-memory status` and `kg-memory start` if needed.
 
-## Limitations
+---
 
-- Desktop only — minimum 1366px screen width
-- No undo — deletes are permanent
-- Edge creation requires typing target node ID (no click-to-connect)
-- Single node selection only
-- No search / filter within graph
+## Node States
+
+| Appearance | Meaning |
+|---|---|
+| Green filled | Active |
+| Dark grey, dashed border, 50% opacity | Archived (infrequently used) |
+| Hollow, dotted border, 60% opacity | Orphaned (excluded from normal recall; may retain stored edges) |
+| Gold ring | Selected |
+
+Node size scales with connection count — hub nodes appear larger.
+
+---
 
 ## Troubleshooting
 
 **"Cannot connect to MCP server"**
 ```bash
 kg-memory status
-kg-memory start
+kg-memory start   # if not running
 ```
 
 **Persistent Offline indicator**
 ```bash
 kg-memory restart
-# then reload browser tab
 ```
+Then reload the browser tab.
 
-**Graph not loading**
-- Select a graph in the left panel first
-- Check logs: `kg-visual logs`, `kg-memory logs`
-- Raw data check: `curl http://127.0.0.1:8765/api/graph/read` (what the server holds in memory; add `reload=true` only after editing files on disk, since it drops unsaved memory)
+**Graph not loading / empty**
+- Check you selected a graph in the left panel
+- For project graphs: capture some project memory first, then refresh. Check that the stored project directory still exists and that the editor can reach the server's `/api/projects` endpoint
+- Check logs: `kg-visual logs`
 
-**Empty project graph**
-- Project needs at least one node — let an agent capture knowledge first. The project list comes from Claude Code's session history, so a project used only from Codex does not appear yet
+**Changes not appearing**
+- Check the connection status indicator
+- Press **Refresh** in the header
+- If WebSocket is Live, user-graph changes from agent sessions arrive automatically; project-graph changes need **Refresh**
+
+**Modal won't close**
+- Press **Escape**, click the ✕ button or **Cancel**, or click the dark overlay behind the modal
+
+---
+
+## Known Limitations
+
+- **Edge creation**: Must type target node ID — no click-to-connect yet
+- **No undo**: All operations are immediate and permanent
+- **Single selection**: Cannot multi-select nodes
+- **Desktop only**: Minimum 1366px screen width required
+
+---
+
+## Minimum Requirements
+
+- Screen width: 1366px+
+- Modern browser with WebSocket support (Chrome, Firefox, Safari)
+- MCP server running on localhost:8765

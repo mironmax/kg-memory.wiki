@@ -1,6 +1,6 @@
 # Skills Reference
 
-The plugin ships five skills. All of their descriptions auto-load into the agent's context every session, in Claude Code and in Codex (the skill body itself loads on demand). One is hidden-only (`user-invocable: false`); four are also user-invocable via `/skill <name>` for focused passes.
+The plugin ships five skills. All of their descriptions auto-load into the agent's context every session, in Claude Code and in Codex (the skill body itself loads on demand). One is hidden-only (`user-invocable: false`); four are user-invocable by their names in Claude Code, or by asking the agent in Codex.
 
 > Until v0.9.30 there were three hidden skills (`kg-core`, `kg-capture`, `kg-recall`). They were collapsed into one `kg-core` following the context-engineering shift for Claude-5-generation models: judgment-based instincts over rule lists, no doctrine repeated across layers (tool mechanics live only in the kg_* tool descriptions; the session protocol lives only in the server's preload header), and roughly half the always-loaded text. An A/B bench (Sonnet, sandboxed) confirmed equal task outcomes at about half the output tokens, with zero unnecessary searching.
 
@@ -72,7 +72,7 @@ preload, so the prompt carries everything needed to run the pass standalone.
 
 ### `/kg-scout`
 
-**What:** Mines Claude Code conversation history for patterns and insights worth preserving in the knowledge graph.
+**What:** Mines Claude Code transcripts and Codex rollouts for patterns and insights worth preserving.
 
 **When to use:**
 - End of session with spare capacity
@@ -83,19 +83,22 @@ preload, so the prompt carries everything needed to run the pass standalone.
 **How it works:**
 
 1. Checks progress via `kg_progress(session_id, task_id="scout")`
-2. Scans `~/.claude/history.jsonl` (lightweight metadata — timestamps, project paths, first ~60 chars of each prompt)
+2. Scans a lightweight index: Claude's `history.jsonl`, or Codex rollout inventory and session metadata
 3. Identifies **tension signals**: repetition (same topic 3+ times), corrections ("no I meant"), decisions ("let's use"), frustration ("still not working"), meta-instructions ("always do X")
-4. Only deep-dives into full session transcripts when tension signals indicate value
+4. Lists candidate sessions and their signals before deep reads when the user is present; a request naming a narrow set skips this checkpoint
 5. Extracts knowledge using `kg_put_node`/`kg_put_edge`
-6. Saves progress via `kg_progress`
+6. Saves progress via `kg_progress`; Codex uses per-file cursors and leaves incomplete/appending ranges pending
 
 **Data sources:**
 | Source | Cost | Content |
 |--------|------|---------|
 | `~/.claude/history.jsonl` | Low (~2-3k tokens for 500 lines) | Metadata: timestamp, project, first 60 chars |
 | `~/.claude/projects/{encoded-path}/{session}.jsonl` | High (MBs per session) | Full transcripts with tool calls |
+| `${CODEX_HOME:-~/.codex}/sessions/**/rollout-*.jsonl` | Metadata first; selective reads | Codex session metadata, user/assistant turns and checkpoints; resumed files may keep growing |
 
-**Token budget:** A productive scout run costs ~5-10k tokens. Blindly reading sessions would cost 50-100k.
+**Token budget:** the Claude-history recipe estimates 5–10k tokens for a selective pass; this is workload-dependent, not a fixed cost or a Codex benchmark.
+
+**Unattended runs:** select and record candidate sessions without a checkpoint, but continue only while the runner's own fresh quota gauge has 5h used below 40%, weekly used below 70%, and weekly pace at or below 1. Missing or stale data stops the pass.
 
 **Key principle:** Tension-driven investigation — no tension signal, no deep dive.
 
@@ -155,7 +158,7 @@ preload, so the prompt carries everything needed to run the pass standalone.
 
 - **Mid-task** — Skills like scout and extract disrupt flow. Use them at session boundaries.
 - **Near rate limit** — Save capacity for actual work.
-- **Graph near its size budget** — Compaction will archive newly mined content, defeating the purpose.
+- **A graph with high maintenance debt** — address duplicate or noisy capture before adding a large batch; archived content remains searchable.
 - **Small/simple projects** — Extract overhead exceeds value for trivial codebases.
 
 ## Skill Budget
