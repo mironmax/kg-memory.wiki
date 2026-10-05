@@ -3,40 +3,18 @@
 Gives a coding agent a persistent memory that survives across sessions — not flat notes, but a graph of distilled insights connected by typed relationships. Claude Code and Codex CLI run the same plugin against one local server, so what one learns the other recalls.
 
 This wiki tracks current main, including unreleased changes; the
-[changelog](https://github.com/mironmax/claudecode-plugins/blob/main/CHANGELOG.md)
+[changelog](https://github.com/mironmax/kg-memory/blob/main/CHANGELOG.md)
 marks release boundaries. Antigravity CLI support is experimental;
-see [[Installation#antigravity-cli-experimental]].
+see the [Antigravity guide](https://github.com/mironmax/kg-memory/blob/main/knowledge-graph/ANTIGRAVITY.md).
 
 ## Quick Install
 
-**Claude Code**
-
 ```bash
-/plugin marketplace add mironmax/claudecode-plugins
-/plugin install knowledge-graph@maxim-plugins
+uv tool install kg-memory
+kg setup
 ```
 
-Restart Claude Code.
-
-**Codex CLI**
-
-```bash
-codex plugin marketplace add mironmax/claudecode-plugins
-codex plugin add knowledge-graph@maxim-plugins
-```
-
-Then run `/hooks` in Codex, trust the knowledge-graph hooks, and start a new session. Codex keeps a plugin's hooks off until you approve them.
-
-The bundled hooks do the rest: memory is preloaded before the first message, each prompt and each file the agent touches brings back the memory that fits, and knowledge re-derived again and again earns a capture nudge.
-
-**Also do this:**
-- Turn off the harness's own memory, or two systems write conflicting entries. Claude Code: ⚙ Settings → Memory → **Auto-memory off**. Codex: its `memories` feature is off by default; leave it off.
-- Enable plugin auto-updates in Claude Code: `/plugin` → **Marketplaces** → `maxim-plugins` → **Enable auto-update** (off by default for third-party marketplaces). See [[Installation#enable-auto-updates-recommended]].
-- Install the quota-aware status line (Claude Code): it persists your rolling 5h/7d usage to `~/.claude/last-limits.json`, the only channel through which the agent can read its own remaining budget. See [[Installation#session-limits-and-the-status-line-recommended]].
-
-See [[Installation]] for full setup, [[Skills Reference]] for usage, or browse the full wiki.
-
----
+`kg setup` connects Claude Code, Codex CLI, Antigravity CLI (experimental) and Claude Desktop to one local memory server. Then trust the hooks in Codex (`/hooks`) and start a new session. Details: [[Installation]].
 
 ## Is This For Me?
 

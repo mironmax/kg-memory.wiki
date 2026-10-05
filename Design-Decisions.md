@@ -150,7 +150,7 @@ recommended setup disables Claude Code auto-memory and leaves Codex's
 Standing instructions still have a role. Keep repository conventions and
 commands in versioned `CLAUDE.md` or `AGENTS.md` guidance; keep accumulated
 insights and personal memory in KG. The
-[recommended setup](https://github.com/mironmax/claudecode-plugins/tree/main/recommended-setup)
+[recommended setup](https://github.com/mironmax/kg-memory/tree/main/recommended-setup)
 loads one v3 working style through the harness's supported instruction
 channel. Remove duplicate copies of that same style when migrating.
 

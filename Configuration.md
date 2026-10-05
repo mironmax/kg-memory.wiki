@@ -24,7 +24,7 @@ retries after failed saves, as well as compaction, refill and orphan pruning.
 
 **Example:**
 ```bash
-KG_LOG_LEVEL=DEBUG kg-memory start
+KG_LOG_LEVEL=DEBUG kg restart   # with the systemd service, set it in the unit instead
 ```
 
 Or set them in your shell profile for persistence:

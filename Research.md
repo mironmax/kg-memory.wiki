@@ -1,6 +1,6 @@
 # Research
 
-What the 2026 agent-memory literature says, read against the conditions this plugin actually runs under, and what the plugin changed because of it. The full notes live in the repository: one card per paper in [`docs/research/`](https://github.com/mironmax/claudecode-plugins/tree/main/docs/research) and a [synthesis](https://github.com/mironmax/claudecode-plugins/blob/main/docs/research/synthesis.md) of where the papers disagree. This page is the short version.
+What the 2026 agent-memory literature says, read against the conditions this plugin actually runs under, and what the plugin changed because of it. The full notes live in the repository: one card per paper in [`docs/research/`](https://github.com/mironmax/kg-memory/tree/main/docs/research) and a [synthesis](https://github.com/mironmax/kg-memory/blob/main/docs/research/synthesis.md) of where the papers disagree. This page is the short version.
 
 ## Why read papers against conditions
 

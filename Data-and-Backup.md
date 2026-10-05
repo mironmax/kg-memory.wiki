@@ -179,7 +179,7 @@ The `.prev` backup holds one previous state. For longer history, initialize
 git in the storage root. The server commits changed data every **15 minutes**
 by default (`KG_AUTOCOMMIT_INTERVAL=900`; `0` disables) and makes a final
 best-effort commit after flushing on graceful shutdown. The helper's stop/
-restart backup path is throttled to 10 minutes; `kg-memory commit` forces one.
+restart backup path is throttled to 10 minutes; `kg commit` forces one.
 
 Setup is one-time:
 

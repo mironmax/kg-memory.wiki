@@ -1,6 +1,6 @@
 # Direction
 
-Where the project stands, how it decides what to do next, and what is on the way. The working roadmap lives in the repository ([`roadmap/`](https://github.com/mironmax/claudecode-plugins/tree/main/roadmap)); this page is the view from above it.
+Where the project stands, how it decides what to do next, and what is on the way. The working roadmap lives in the repository ([`roadmap/`](https://github.com/mironmax/kg-memory/tree/main/roadmap)); this page is the view from above it.
 
 ## Where it stands (v0.11.0)
 
@@ -21,7 +21,7 @@ can report what a session did after staged recall.
 The recommended setup now combines the working agreement and response
 rules in v3; the older component benchmarks have not been rerun on that
 combined text. See the
-[changelog](https://github.com/mironmax/claudecode-plugins/blob/main/CHANGELOG.md).
+[changelog](https://github.com/mironmax/kg-memory/blob/main/CHANGELOG.md).
 
 0.11.0 adds experimental Antigravity CLI support: a native package with
 preload, prompt and file recall, and large replies delivered through hooks.
@@ -29,7 +29,7 @@ A compaction checkpoint now resets what a session counts as in context, in
 every harness. Each session is told when to wrap up, from its own harness's
 quota gauge, and Antigravity gains a maintenance runner and a scout recipe.
 Signed-in resume, fork, clear and compaction checks are still open. See the
-[Antigravity guide](https://github.com/mironmax/claudecode-plugins/blob/main/knowledge-graph/ANTIGRAVITY.md).
+[Antigravity guide](https://github.com/mironmax/kg-memory/blob/main/knowledge-graph/ANTIGRAVITY.md).
 
 ## How the next step gets chosen
 
