@@ -72,8 +72,8 @@ older running server says so at session start; restart it with
 
 Preload, prompt and file recall and all ten tools work. Large replies arrive
 through the next hook in chunks. Signed-in resume, fork, clear and compaction
-checks are still open; there is no Antigravity maintenance runner or history
-scouting. See the [Antigravity guide](https://github.com/mironmax/claudecode-plugins/blob/main/knowledge-graph/ANTIGRAVITY.md). The
+checks are still open. Budget notices, maintenance chores (with an
+Antigravity runner) and `/kg-scout` work here too. See the [Antigravity guide](https://github.com/mironmax/claudecode-plugins/blob/main/knowledge-graph/ANTIGRAVITY.md). The
 [recommended Antigravity setup](https://github.com/mironmax/claudecode-plugins/blob/main/recommended-setup/antigravity.md)
 adds the v3 style as a global rule and a quota status line, with or without
 the plugin.

@@ -26,8 +26,9 @@ combined text. See the
 0.11.0 adds experimental Antigravity CLI support: a native package with
 preload, prompt and file recall, and large replies delivered through hooks.
 A compaction checkpoint now resets what a session counts as in context, in
-every harness. Signed-in resume, fork, clear and compaction checks are still
-open, and Antigravity has no maintenance runner or history scouting. See the
+every harness. Each session is told when to wrap up, from its own harness's
+quota gauge, and Antigravity gains a maintenance runner and a scout recipe.
+Signed-in resume, fork, clear and compaction checks are still open. See the
 [Antigravity guide](https://github.com/mironmax/claudecode-plugins/blob/main/knowledge-graph/ANTIGRAVITY.md).
 
 ## How the next step gets chosen
@@ -40,7 +41,7 @@ open, and Antigravity has no maintenance runner or history scouting. See the
 ## Next
 
 - **Desktop coverage.** Claude Desktop's Code tab runs preload and file recall; chat has tools without hooks and needs an explicit project path. Codex desktop preload and tools were checked on Linux. Other platforms still need measured coverage.
-- **Antigravity to stable.** Signed-in lifecycle checks (resume, fork, clear, compaction), then a maintenance runner and quota gate.
+- **Antigravity to stable.** Signed-in lifecycle checks (resume, fork, clear, compaction) and a real maintenance run (the runner is verified with a mock model only).
 - **Bounded replies for every client.** A large batch of full nodes or an oversized graph can exceed what a client keeps inline, while the server records it as read. Bounded replies with explicit continuation would close this for every harness.
 - **The remaining formal findings:** project-level live updates in the visual editor, and a one-tick archive/refill flicker.
 - **A leaner codebase.** A reviewed list of places the same behaviour fits in less code (helpers used once instead of re-implemented, tables instead of branches, clearer module seams), now safe to do under CI.

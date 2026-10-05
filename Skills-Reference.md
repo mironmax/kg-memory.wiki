@@ -72,7 +72,7 @@ preload, so the prompt carries everything needed to run the pass standalone.
 
 ### `/kg-scout`
 
-**What:** Mines Claude Code transcripts and Codex rollouts for patterns and insights worth preserving.
+**What:** Mines Claude Code transcripts, Codex rollouts and Antigravity conversations for patterns and insights worth preserving.
 
 **When to use:**
 - End of session with spare capacity
@@ -83,7 +83,7 @@ preload, so the prompt carries everything needed to run the pass standalone.
 **How it works:**
 
 1. Checks progress via `kg_progress(session_id, task_id="scout")`
-2. Scans a lightweight index: Claude's `history.jsonl`, or Codex rollout inventory and session metadata
+2. Scans a lightweight index: Claude's `history.jsonl`, Codex rollout inventory and session metadata, or Antigravity's `history.jsonl` and conversation database
 3. Identifies **tension signals**: repetition (same topic 3+ times), corrections ("no I meant"), decisions ("let's use"), frustration ("still not working"), meta-instructions ("always do X")
 4. Lists candidate sessions and their signals before deep reads when the user is present; a request naming a narrow set skips this checkpoint
 5. Extracts knowledge using `kg_put_node`/`kg_put_edge`

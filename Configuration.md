@@ -15,6 +15,7 @@ Set these before starting the server, or in the systemd service file.
 | `KG_SAVE_INTERVAL` | `30` | Seconds between background maintenance ticks |
 | `KG_AUTOCOMMIT_INTERVAL` | `900` | Git auto-commit interval for the storage root, in seconds; `0` disables. Acts only when `~/.knowledge-graph` is a git repository |
 | `KG_CHORES` | unset | `1` switches maintenance chores on (same as `"enabled": true` in `chores.json`); `0` forces them off |
+| `KG_BUDGET_NOTICES` | unset | `0` turns budget notices off (same as `"budget_notices": false` in `chores.json`) |
 | `CODEX_HOME` | `~/.codex` | Where the Codex runner looks for Codex's session logs (its quota reading). A custom value must be set in the shared server's environment too |
 
 **Note:** content mutations and promotions trigger immediate saves. The
@@ -102,10 +103,14 @@ Chores are configured in `~/.knowledge-graph/chores.json` (copy `chores/chores.e
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `enabled` | `false` | The switch (`KG_CHORES=1` does the same) |
-| `runner` | `auto` | Which harness runs the agent, and whose quota it spends: `auto` (Claude Code if installed, else Codex), `claude`, `codex` |
+| `runner` | `auto` | Which harness runs the agent, and whose quota it spends: `auto` (Claude Code if installed, else Codex, else Antigravity), `claude`, `codex`, `antigravity` |
 | `model` | `claude-sonnet-5` | Model for Claude Code runs |
 | `codex_model` | Codex's default | Model for Codex runs |
 | `codex_reasoning_effort` | low (chore), medium (pass) | Effort for Codex runs |
+| `antigravity_model` | the CLI's default | Model for Antigravity runs; its model group picks the quota bucket |
+| `antigravity_effort` | low (chore), medium (pass) | Effort for Antigravity runs |
+| `antigravity_allow_credits` | `false` | Allow a run while `useG1Credits` could spend paid credits |
+| `budget_notices` | `true` | Wrap-up notices from the session's own quota gauge |
 | `min_interval_s` / `graph_cooldown_s` / `max_per_day` | 2700 / 21600 / 8 | Spacing between chores, per graph, and per day |
 | `debt_floor` | 0.12 | A graph below this debt is left alone |
 | `max_5h` / `max_7d` | 55 / 80 | Quota gates for a chore (percent used) |
@@ -115,7 +120,7 @@ Chores are configured in `~/.knowledge-graph/chores.json` (copy `chores/chores.e
 | `pass_max_5h` / `pass_max_7d` / `pass_pace_max` | 40 / 70 / 1.0 | Pass gates: a pass also needs the week to be running under its quota pace |
 | `pass_timeout_s` | 1500 | Pass time limit |
 
-A configured `claude_bin` or `codex_bin` pins its runner, even if the path is wrong: that surfaces as "binary missing" instead of silently spending the other subscription.
+A configured `claude_bin`, `codex_bin` or `antigravity_bin` pins its runner, even if the path is wrong: that surfaces as "binary missing" instead of silently spending the other subscription.
 
 ## MCP Connection Config
 

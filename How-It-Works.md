@@ -117,7 +117,9 @@ Since 0.9.37 the server can pay debt down while you work, if you switch it on (`
 
 Guards: at most one run at a time, spacing and daily caps, a fresh quota reading required, never renaming or deleting a node a live session holds, never re-doing what an earlier pass declined, and never rewriting a node whose gist already changed twice in 30 days (repeated rewriting is the one maintenance pattern measured to degrade memory). Anchor chores repair `touches` whose files moved, using git's recorded renames; lift chores write the lesson several dated episodes share once, as a principle. Every decision, refusals included, lands in `chores.jsonl`.
 
-Since 0.10.0 a chore runs through Claude Code or Codex (`"runner"`: `auto`, `claude`, `codex`), each gated on its own subscription's limits: Claude's status-line gauge, or the ChatGPT plan's windows, taken from the newest quota event across Codex's recently written session logs (a resumed old session counts). A missing, stale or inconsistent reading refuses the run, and the log says why.
+Since 0.10.0 a chore runs through Claude Code or Codex (`"runner"`: `auto`, `claude`, `codex`), each gated on its own subscription's limits: Claude's status-line gauge, or the ChatGPT plan's windows, taken from the newest quota event across Codex's recently written session logs (a resumed old session counts). A missing, stale or inconsistent reading refuses the run, and the log says why. Since 0.11.0 `antigravity` is a third runner: gated on a live `agy -p /usage` reading, run as a tool-less agent that can reach only the kg tools your Antigravity settings grant, and refused while paid credits could be spent.
+
+The same gauges drive **budget notices** (0.11.0): on hooks it already serves, the server tells a session once per window to plan its wrap-up at 80% of the five-hour window and to wrap up at 90%, and at 90/95% of the week. Claude Code's reading comes from the status-line file, Codex's from the session's own rollout, Antigravity's from `/usage`.
 
 ## Harnesses
 
