@@ -34,7 +34,7 @@ export KG_AUTOCOMMIT_INTERVAL=3600
 ## The Size Budget Is Fixed by Design
 
 The graph's size budget is **exact rendered characters**, not estimated tokens,
-and is not configurable: 17,500 per level for compaction, 40,000 for the combined
+and is not configurable: 22,000 per level for compaction, 50,000 for the combined
 full-graph render. The estimator measures the rendered strings. These limits
 were sized for Claude Code and Codex; arbitrary batches of full-node notes and
 other MCP clients do not inherit the same inline guarantee. Preload has a
@@ -44,7 +44,7 @@ in parts: `kg_read(session_id, more=true)` returns the next. Oversized
 full graphs degrade by hiding lowest-scored archived anchors, then
 lowest-value edges, with counts and a search pointer.
 
-The 40,000-character figure is a target rather than an absolute cap: active
+The 50,000-character figure is a target rather than an absolute cap: active
 gists are preserved, even if they alone exceed it. The newest nodes (the fresh
 tier, up to 30% of a level's budget) are never archived, so a level holding
 unusually long gists can render past the client's inline limit until a
@@ -67,8 +67,8 @@ maintenance pass tightens them.
 | Sessions path | `<storage-root>/sessions.json` | Central session tracking |
 | Session TTL | 24 hours | Sessions expire after inactivity |
 | Session ID length | 8 hex chars | Short enough for tool args |
-| Char budget per level | 17,500 | Compaction threshold — exact rendered characters (see above) |
-| Full-graph read target | 40,000 chars | Combined graph render; can overflow when active gists alone exceed it. Full-node batches have a separate size |
+| Char budget per level | 22,000 | Compaction threshold — exact rendered characters (see above) |
+| Full-graph read target | 50,000 chars | Combined graph render; can overflow when active gists alone exceed it. Full-node batches have a separate size |
 | Search output ceiling | 10,000 chars | Hard cap on a `kg_search` result |
 | Compaction target ratio | 0.8 | Archiving compacts down to this fraction of the budget; refill fills back up to the same ceiling |
 | Archived budget ratio | 0.30 | Max fraction of the budget that archived anchor lines may occupy before orphaning |

@@ -11,7 +11,7 @@ All tools are exposed via MCP and called by the agent (Claude Code or Codex) aut
 The primary entry point. Two modes:
 
 **Mode 1: Full graph read (no `id`/`ids`)**
-Loads user memory and the session's project graph when attached: active nodes in cluster order, live relationships, archived anchors, health and `DEBT:`. Each edge appears once. The full-graph render targets 40,000 characters, sized for the measured Claude Code/Codex clients. Active gists are never dropped and can exceed that target; arbitrary full-node batches have no such combined budget. A first call returns a `session_id`: with a project `cwd` it attaches project memory, without one it opens user memory only.
+Loads user memory and the session's project graph when attached: active nodes in cluster order, live relationships, archived anchors, health and `DEBT:`. Each edge appears once. The full-graph render targets 50,000 characters; a reply longer than the client keeps whole arrives in parts (`more=true` for the next). Active gists are never dropped and can exceed that target; arbitrary full-node batches have no such combined budget. A first call returns a `session_id`: with a project `cwd` it attaches project memory, without one it opens user memory only.
 
 **Mode 2: Node read (with `id`, or `ids` for a batch)**
 Returns full content — gist + notes + touches + **all of the node's edges** (the crumbs to follow next) — as compact text. Archived/orphaned nodes are promoted to active. Batch several related nodes into one `ids=[...]` call instead of sequential single reads.

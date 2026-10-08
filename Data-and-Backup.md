@@ -222,4 +222,4 @@ Typical graph sizes:
 - Medium project: 20-50 nodes, 30-80 edges, ~10-30 KB on disk
 - Active user graph after months: 30-100 nodes, ~15-50 KB on disk
 
-The fixed compaction budget per level (17,500 exact rendered characters — not configurable by design) keeps the active graph small. Archived nodes stay on disk and cost only their anchor line.
+The fixed compaction budget per level (22,000 exact rendered characters — not configurable by design) keeps the active graph small. Archived nodes stay on disk and cost only their anchor line.

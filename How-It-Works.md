@@ -176,7 +176,7 @@ The system measures **exact rendered characters** to decide when to compact — 
 | Live edge | its citation line, charged once (cited under its first-rendered endpoint) |
 | Archived–archived edge | 0 (suppressed — a string you can't pull) |
 
-A single predicate, `core.utils.edge_is_live`, decides what counts as a live edge, and **both** the renderer and the estimator use it. The budgets are fixed: 17,500 rendered characters per level and a 40,000 target for the combined full-graph read. Active gists are preserved even when they alone exceed the target, and the fresh tier (up to 30% of a level's budget) is never archived. The figures were sized for measured Claude Code/Codex clients; oversized active graphs, full-node batches and other clients can exceed inline limits.
+A single predicate, `core.utils.edge_is_live`, decides what counts as a live edge, and **both** the renderer and the estimator use it. The budgets are fixed: 22,000 rendered characters per level and a 50,000 target for the combined full-graph read. Active gists are preserved even when they alone exceed the target, and the fresh tier (up to 30% of a level's budget) is never archived. The figures were sized for measured Claude Code/Codex clients; oversized active graphs, full-node batches and other clients can exceed inline limits.
 
 ## Transport: Stateless HTTP
 

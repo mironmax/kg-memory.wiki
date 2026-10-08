@@ -42,7 +42,7 @@ In the other direction, the server counts what the agent reads and fetches; when
 
 **The memory tends itself.** Every read carries a per-graph `DEBT:` line: oversized gists, unconnected nodes, long or dated ids, touches that no longer resolve, episodes waiting to be lifted into a principle, and time since the last pass. If you switch chores on, the server pays that debt down while you work: small detached maintenance runs through Claude Code or Codex, each gated on its own subscription's limits.
 
-**Key mechanics:** an in-memory graph with atomic write-through saves for content changes, plus periodic persistence and maintenance. A fixed character budget per level (17,500): active nodes are archived when the graph exceeds it and **refilled** when room frees up. Archival scoring blends recency, connectedness and **usefulness**: explicit `kg_useful` endorsements for the nodes that actually helped. Archived nodes stay searchable and are promoted back when read. Many sessions, from either harness, share one server.
+**Key mechanics:** an in-memory graph with atomic write-through saves for content changes, plus periodic persistence and maintenance. A fixed character budget per level (22,000): active nodes are archived when the graph exceeds it and **refilled** when room frees up. Archival scoring blends recency, connectedness and **usefulness**: explicit `kg_useful` endorsements for the nodes that actually helped. Archived nodes stay searchable and are promoted back when read. Many sessions, from either harness, share one server.
 
 **Stack:** Python, FastAPI, MCP over stateless HTTP, JSON files. Storage stays local; text supplied to an agent becomes part of that agent's model context.
 
