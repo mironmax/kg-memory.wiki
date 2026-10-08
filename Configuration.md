@@ -7,7 +7,6 @@ Set these before starting the server, or in the systemd service file.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `KG_ORPHAN_GRACE_DAYS` | see `constants.py` | Days before orphaned archived nodes are permanently deleted |
-| `KG_GRACE_PERIOD_DAYS` | see `constants.py` | Days after node creation before it becomes eligible for archival. Updates and reads do not reset this. |
 | `KG_STORAGE_ROOT` | `~/.knowledge-graph` | Root directory for all graph data (centralized storage) |
 | `KG_HTTP_PORT` | `8765` | Server port |
 | `KG_HTTP_HOST` | `127.0.0.1` | Server host binding |
@@ -44,15 +43,17 @@ full graphs degrade by hiding lowest-scored archived anchors, then
 lowest-value edges, with counts and a search pointer.
 
 The 40,000-character figure is a target rather than an absolute cap: active
-gists are preserved, even if they alone exceed it. Creation grace can defer
-archival while over budget. Those renders can exceed the client's inline limit.
+gists are preserved, even if they alone exceed it. The newest nodes (the fresh
+tier, up to 30% of a level's budget) are never archived, so a level holding
+unusually long gists can render past the client's inline limit until a
+maintenance pass tightens them.
 
 ## What's Tunable vs Hardcoded
 
 ### Tunable
 
 - **Storage root** (`KG_STORAGE_ROOT`) — Override where all graph data is stored. Default is `~/.knowledge-graph/`.
-- **Grace periods** — How long before nodes can be archived or orphans deleted. Longer = more disk usage, shorter = more aggressive cleanup.
+- **Orphan grace** — How long orphaned nodes are kept before deletion. Longer = more disk usage, shorter = more aggressive cleanup. New nodes are protected by the fresh tier, a share of the budget rather than a number of days (since 0.13.0).
 - **Log level** — Set to `DEBUG` for troubleshooting, `WARNING` for quiet operation.
 
 ### Hardcoded (Not Configurable)
@@ -80,11 +81,6 @@ These are defined in `server/core/constants.py`. You can modify them if you clon
 
 ### Default (Most Users)
 Leave everything at defaults. The system is designed to work well out of the box with small-to-medium graphs.
-
-### Longer Protection for New Nodes
-```bash
-export KG_GRACE_PERIOD_DAYS=10   # default 5: new nodes stay un-archivable longer
-```
 
 ### Minimal Footprint
 ```bash

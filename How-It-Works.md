@@ -136,7 +136,8 @@ Maintenance runs after every write and on the periodic background tick. At most 
    - **Usefulness** — decaying `kg_useful` endorsements (90-day half-life): at session wrap-up the agent marks the nodes that actually helped, judged against real results, and at the moment it notices one was missing when it was needed (about five a session, capped at ten). Reads don't count — a good gist never needs the full read.
 2. **Final score** = `0.25 × recency + 0.40 × connectedness + 0.35 × usefulness` (tie-aware percentile ranks)
 3. Archive lowest-scoring nodes until graph is under `COMPACTION_TARGET_RATIO` (0.8) of the character budget
-4. **Grace period** — Nodes created recently are never archived (see `KG_GRACE_PERIOD_DAYS`). Grace is based on creation time only — updates and reads do not reset it.
+4. **Fresh tier** — The newest nodes by creation time are never archived while their render cost fits in 30% of the level's budget; a window by budget rather than days follows each project's pace. Between the fill ceiling and the budget, a rebalance swaps the best archived node for the worst active one when it wins by the resurrection margin.
+5. **Maintenance is not use** — reads and rewrites by a maintenance pass or chore stamp no recency and promote nothing. A repeat (a new `instance-of` case under an older lesson) credits the lesson like an endorsement, dated on the case's day.
 
 Archived nodes get `_archived: true`. Their edges *to active nodes* remain visible as **memory traces** — strings you can pull. An edge between two archived nodes is hidden (you hold neither end), reappearing automatically once either end is promoted. Use `kg_read(session_id, id)` to promote a node back to active.
 
@@ -175,7 +176,7 @@ The system measures **exact rendered characters** to decide when to compact — 
 | Live edge | its citation line, charged once (cited under its first-rendered endpoint) |
 | Archived–archived edge | 0 (suppressed — a string you can't pull) |
 
-A single predicate, `core.utils.edge_is_live`, decides what counts as a live edge, and **both** the renderer and the estimator use it. The budgets are fixed: 17,500 rendered characters per level and a 40,000 target for the combined full-graph read. Active gists are preserved even when they alone exceed the target, including while creation grace blocks archival. The figures were sized for measured Claude Code/Codex clients; oversized active graphs, full-node batches and other clients can exceed inline limits.
+A single predicate, `core.utils.edge_is_live`, decides what counts as a live edge, and **both** the renderer and the estimator use it. The budgets are fixed: 17,500 rendered characters per level and a 40,000 target for the combined full-graph read. Active gists are preserved even when they alone exceed the target, and the fresh tier (up to 30% of a level's budget) is never archived. The figures were sized for measured Claude Code/Codex clients; oversized active graphs, full-node batches and other clients can exceed inline limits.
 
 ## Transport: Stateless HTTP
 
@@ -191,5 +192,5 @@ Session tracking for sync (`kg_sync`) is handled at the application level, not t
 - Every save is atomic (temp file, fsync, rename); a failed save keeps the graph marked unsaved, so it is retried and flushed at shutdown
 - Multiple sessions, from Claude Code and Codex alike, can read and write simultaneously
 - Two agents editing one node are arbitrated optimistically (since 0.10.1): `kg_put_node` refuses a write built on a stale view (the node changed since this session last saw it) or a partial one (it would replace notes or touches this session never read), and returns the node as it stands so the agent can merge and write again. Notes and touches you send replace the stored lists, so to add a note, read the node and send the full list
-- The `kg_sync` tool lets sessions pull changes made by other sessions
+- Other sessions' writes are pushed: hook replies and `kg_put_node`/`kg_search` replies carry up to three gists of what other sessions wrote since this one last looked (never maintenance writes; user-level ones only from the same project). `kg_sync` returns the full diff
 - The concurrent parts were modelled in Lean and reproduced against the real code (`formal/` in the repository)

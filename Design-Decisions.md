@@ -57,7 +57,7 @@ Claude Code's MCP client simply doesn't preserve session IDs between requests. T
 - WebSocket exists separately for the visual editor (browser clients handle it natively)
 
 **Two transports coexist:**
-- MCP tools: explicit sync via `kg_sync()` (polling)
+- MCP tools: other sessions' writes pushed on hook and tool replies; full diff via `kg_sync()`
 - Visual editor: live user-graph updates via WebSocket; project changes still need Refresh
 - Same underlying store, different transport needs
 
@@ -119,11 +119,9 @@ the full archival score too, including endorsements.
 - `_last_read_ts` is stamped on every `kg_read(id=...)` call
 - A node that's frequently consulted but rarely rewritten stays fresh in the scorer
 
-## Why a Grace Period Before Archival
+## Why a Fresh Tier Instead of a Grace Period
 
-Newly created nodes are protected from archival for a configurable period (see `KG_GRACE_PERIOD_DAYS`). This prevents the "capture then immediately archive" problem where compaction runs right after a batch of new nodes.
-
-The grace period is based on `_created_ts` only — subsequent updates and reads do not reset it. The grace period gives knowledge time to accumulate connections (edges) that will protect it longer-term. Once the grace period expires, the node competes on its merits permanently.
+New nodes need protection from the "capture then immediately archive" problem, where compaction runs right after a batch of new nodes. Until 0.13.0 that protection was five days from creation. Days fit no real pace: in a project touched twice a month the grace protected nothing, and in a busy week it held half the active slots (12 of 24 on one graph). Now the newest nodes stay active while their render cost fits in 30% of the level's budget, so the window follows each project's own pace. Once newer work pushes a node out of the tier, it competes on its merits.
 
 ## Why Resurrection After Archiving
 
