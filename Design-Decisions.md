@@ -195,4 +195,4 @@ remain harness-specific. Antigravity's queued transport is still experimental.
 
 Replay checks can establish that retrieval reproduces logged decisions.
 They do not establish how much memory improves task quality: the controlled
-with/without benchmark in [[Direction]] is still pending.
+with/without benchmark is still pending.

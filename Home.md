@@ -60,7 +60,7 @@ stays searchable, while orphaned content is deleted after its grace period.
 The replay harness checks retrieval decisions against logged evidence; a
 controlled with/without task-quality benchmark remains open.
 
-See [[Design Decisions]] and [[Direction]] for the design and its limits.
+See [[Design Decisions]] for the design and its limits.
 
 ---
 
@@ -78,6 +78,5 @@ See [[Design Decisions]] and [[Direction]] for the design and its limits.
 | [[Configuration]] | Environment variables, chores, what's tunable |
 | [[Design Decisions]] | Why JSON, why stateless HTTP, why compress-on-entry |
 | [[Research]] | What the 2026 agent-memory literature says, read against this system |
-| [[Direction]] | Where the project stands and where it is going |
 
 ---

@@ -46,5 +46,3 @@ The logs hold every recall decision, silences included; every endorsement with t
 - When a node the session needed had to be dug up, did the store, the retrieval, or the use fail?
 
 The first measurement to take is how noisy replay is across time windows, because that sets the smallest difference any of the others can report.
-
-See [[Direction]] for how these fit into what comes next.
