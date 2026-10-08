@@ -30,7 +30,7 @@ The previous iteration had sophisticated retrieval: inverted indexes, TF-IDF sco
 **Current approach:**
 - The LLM compresses knowledge at capture time — it's best at distillation during creation, not during search
 - Store only what truly matters (curated by AI)
-- Preload a compact core into context every session — the SessionStart hook injects top-scored nodes under the harness ceiling (10,000 chars in Claude Code, 8,000 in Codex). The loud `kg_read` renders the full graph within its own 40,000-char budget, collapsing preloaded gists to id-only anchors so nothing is rendered twice — two delivery channels, one render==charge doctrine
+- Preload a compact core into context every session — the SessionStart hook injects top-scored nodes under the harness ceiling, in the unit each client counts (9,500 UTF-16 units in Claude Code, 9,000 bytes in Codex, 10,000 bytes in Antigravity). The loud `kg_read` renders the full graph within its own 40,000-char budget, collapsing preloaded gists to id-only anchors so nothing is rendered twice — two delivery channels, one render==charge doctrine
 - Direct reads for the bounded graph; shared lexical RRF search and a touches index for deeper and file-triggered recall
 
 **Why this scales:** Auto-compaction keeps the active graph under the character budget, and a reverse refill pass keeps it from sitting needlessly far *below* it. Archived nodes stay on disk with memory traces — edges to active nodes — pointing to them. When needed, `kg_read(session_id, id)` retrieves their full content and promotes them back to active.

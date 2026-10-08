@@ -24,6 +24,8 @@ Returns full content — gist + notes + touches + **all of the node's edges** (t
 | `id` | string | No | Node ID to read in full. |
 | `ids` | string[] | No | Several node IDs to read in one call (batch crumb-following). |
 | `level` | string | No | `user`, `project`, or explicitly `maintain`. Default reads user/project only; maintenance memory is isolated. |
+| `more` | bool | No | Next part of a reply that arrived in parts (Claude Code over 45,000 UTF-16 units, Codex over 36,000 bytes). A node counts as seen or read only when the part showing it goes out. |
+| `maintenance` | bool | No | A maintenance pass or chore: from this call on, the session's reads and writes do not count as use. |
 
 **When it's called:** the loud full-graph read before substantive work (the preload is a compact core; this read renders the rest, showing preloaded gists as id-only anchors), and node reads throughout the session.
 
@@ -146,21 +148,23 @@ Deletes a specific edge. All three identifiers (from, to, rel) must match exactl
 
 ---
 
-### `kg_useful(session_id, ids)`
+### `kg_useful(session_id, ids, credits?)`
 
-Marks the nodes that **actually helped** this session — explicit usefulness endorsement that feeds archival scoring (useful knowledge stays active longer). Called toward the **end** of a session, judged against real results rather than mid-flight promise.
+Marks the nodes that **actually helped** this session. An endorsement counts as usefulness and as recent use, and both fade (90-day half-life), so a node stays in view while sessions keep finding it useful. Called toward the **end** of a session, judged against real results rather than mid-flight promise.
 
 - Budget: about five per session as guidance, ten as a hard stop; one vote per node per session. Two kinds earn it: a node that **helped** (judged at wrap-up) and a node that was **missing** when it was needed (sent the moment the gap shows) — only a miss can correct a wrong archival.
 - Each endorsement is logged to `useful.jsonl` with the route by which the node reached the session (preload, full read, prompt or file recall, search, read by id), so surfaced and dug-up knowledge can be told apart.
 - Each like lands as a decaying timestamp on the node (90-day half-life).
 - Reads deliberately do **not** feed this signal — a well-formed gist never needs the full read, so read-counting would reward the weakest gists.
-- A like is not a content write: node versions, recency, and sync state are untouched.
+- A like is not a content write: node versions and sync state are untouched. It does refresh recency (since 0.14.0).
+- In a maintenance session it credits instead: `credits=1-3` per node by conviction, 15 per pass, logged as `via: "maintenance"` and recorded on the node, so a later pass sees it was propped before. A credited orphan returns to the archive.
 
 **Parameters:**
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
 | `session_id` | string | Yes | From `kg_read`/preload |
 | `ids` | string[] | Yes | Node IDs that proved genuinely useful |
+| `credits` | integer | No | Maintenance pass only: 1–3 per node |
 
 **Returns:** accepted ids, per-id rejection reasons (already liked / budget exhausted / not found), and the remaining budget.
 
@@ -227,7 +231,7 @@ behavior. Hooks, the visual editor, dispatchers and operations scripts use these
 
 | Endpoint | Caller | Purpose |
 |----------|--------|---------|
-| `GET /api/session_bootstrap?project_path=` | SessionStart hook | Registers a session and returns the compact-core preload (≤10K chars in Claude Code, ≤8K in Codex; injectable text + stats) |
+| `GET /api/session_bootstrap?project_path=` | SessionStart hook | Registers a session and returns the compact-core preload (sized in each client's unit: 9,500 UTF-16 units in Claude Code, 9,000 bytes in Codex, 10,000 bytes in Antigravity; injectable text + stats) |
 | `POST /api/prompt_context` | UserPromptSubmit hook | Posts the raw hook payload; returns ready-to-print hook output — the full-read nudge, prompt-matched recall (≤4 hits), or `{}` for "fall back to the reminder pools". A prompt is also what can dispatch a maintenance chore, when chores are on |
 | `POST /api/tool_event` | PostToolUse hook (file tools, shell, `apply_patch`, web) | File recall for a file the memory names; otherwise counts the target per project and returns a capture nudge only for an uncovered target re-derived across sessions (throttled) |
 | `GET /api/graph/read?reload=true` | You, after restoring a `.prev` file | Makes the server re-read the graph files from disk; disk wins, and any unsaved in-memory change is logged as dropped |

@@ -15,7 +15,7 @@ when configured. Files are JSON plus append-only JSONL logs:
 | Decision logs | `~/.knowledge-graph/recall.jsonl`, `useful.jsonl`, `chores.jsonl` | Recall, endorsements and maintenance audit history |
 | Tool-event counters | `~/.knowledge-graph/projects/<slug>/tool_events.json` | Per-project; feeds capture nudges + DEBT activity. Rebuilds from zero if lost |
 | Server logs | `~/.local/state/knowledge-graph/mcp_server.log` | Ephemeral |
-| Server PID | `...server/.mcp_server.pid` | Runtime |
+| Server PID | `~/.local/state/knowledge-graph/server.pid`; a server on another port keeps its state in `port-<N>/` there | Runtime |
 
 The `<slug>` is derived from the project directory name (last path component). For example, `/home/user/DevProj/my-app` → `my-app`.
 

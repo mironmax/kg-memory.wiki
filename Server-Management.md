@@ -44,7 +44,7 @@ All endpoints require a local `Host` header (`localhost` / `127.0.0.1` / `::1`);
 | What | Where |
 |------|-------|
 | Memory (plain JSON) | `~/.knowledge-graph/` |
-| Logs, PID, last start error, setup backups | `~/.local/state/knowledge-graph/` |
+| Logs, PID, last start error, setup backups | `~/.local/state/knowledge-graph/` (a server on a port other than 8765: `port-<N>/` inside it) |
 | The `kg` command and server code | uv's tool environment (`uv tool dir`) |
 | Systemd user unit (Linux) | `~/.config/systemd/user/kg-memory.service` |
 

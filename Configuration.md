@@ -38,7 +38,9 @@ and is not configurable: 17,500 per level for compaction, 40,000 for the combine
 full-graph render. The estimator measures the rendered strings. These limits
 were sized for Claude Code and Codex; arbitrary batches of full-node notes and
 other MCP clients do not inherit the same inline guarantee. Preload has a
-separate ceiling: 10,000 characters in Claude Code, 8,000 in Codex. Oversized
+separate ceiling: 9,500 UTF-16 units in Claude Code, 9,000 bytes in Codex, 10,000 bytes in Antigravity (each client counts in its own unit). A `kg_read` reply longer than the client
+keeps whole (45,000 UTF-16 units in Claude Code, 36,000 bytes in Codex) arrives
+in parts: `kg_read(session_id, more=true)` returns the next. Oversized
 full graphs degrade by hiding lowest-scored archived anchors, then
 lowest-value edges, with counts and a search pointer.
 
@@ -73,7 +75,8 @@ maintenance pass tightens them.
 | Archived-edge weight | 0.2 | Connectedness weight of an edge to an archived neighbour (active = 1.0, orphaned = 0) |
 | Scoring formula | `0.25×recency + 0.40×connectedness + 0.35×usefulness` | Tie-aware percentile ranks. Connectedness = max(weighted in×0.66 + out×0.33, 0.5×log1p(total neighbours)); archived neighbours weight 0.2. Endorsements decay with a 90-day half-life. |
 | Endorsements per session | 5 guidance, 10 hard cap | `kg_useful` — endorsement, not traffic; past five the reply says how far over |
-| Preload ceiling | 10,000 chars (Claude Code), 8,000 (Codex) | Each harness's inline hook limit |
+| Maintenance credits | 1–3 per node, 15 per pass | `kg_useful(credits=…)` in a maintenance session; fades like an endorsement |
+| Preload ceiling | 9,500 UTF-16 units (Claude Code), 9,000 bytes (Codex), 10,000 bytes (Antigravity) | Each harness's inline hook limit, in the unit that client counts |
 
 These are defined in `server/core/constants.py`. You can modify them if you clone/fork the code, but they're not exposed as env vars.
 

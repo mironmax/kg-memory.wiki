@@ -34,7 +34,7 @@ The value depends on how well the agent captures useful knowledge rather than no
 A local MCP server (Python/FastAPI, port 8765) stores the knowledge graph as JSON files under `~/.knowledge-graph/`. Two levels hold the memory: **user** (cross-project wisdom) and **project** (codebase-specific). A third, **maintain**, is the maintenance agent's own craft memory. The agent reads and writes nodes and edges representing insights, patterns, and relationships.
 
 **Memory arrives at three moments, none of them asked for.**
-- *Session start:* a hook injects the top-scored nodes of both graphs before the first message: hubs first, related nodes clustered, within a character budget that keeps hook context inline (10K in Claude Code, 8K in Codex). The full graph is one `kg_read` away and never repeats what the preload showed.
+- *Session start:* a hook injects the top-scored nodes of both graphs before the first message: hubs first, related nodes clustered, within a character budget that keeps hook context inline (9,500 UTF-16 units in Claude Code, 9,000 bytes in Codex). The full graph is one `kg_read` away and never repeats what the preload showed.
 - *Each prompt:* the prompt is matched against the graph server-side, and relevant unseen gists ride in with it.
 - *Each file:* when the agent reads or edits a file, the nodes that name it arrive with the tool result.
 
