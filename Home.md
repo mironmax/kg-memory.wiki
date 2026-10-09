@@ -1,82 +1,81 @@
-# kg-memory: knowledge-graph memory for Claude Code, Codex and Antigravity
+# kg-memory: persistent memory for coding agents
 
-Gives a coding agent a persistent memory that survives across sessions — not flat notes, but a graph of distilled insights connected by typed relationships. Claude Code and Codex CLI run the same plugin against one local server, so what one learns the other recalls.
+Your coding agent forgets everything when a session ends. kg-memory gives it a memory that lasts: how your project fits together, what was decided and why, how you like to work, and which mistakes were already made once. Claude Code and Codex CLI share one memory, so what one learns the other recalls. Antigravity CLI support is experimental (see the [Antigravity guide](https://github.com/mironmax/kg-memory/blob/main/knowledge-graph/ANTIGRAVITY.md)).
 
-This wiki tracks current main, including unreleased changes; the
-[changelog](https://github.com/mironmax/kg-memory/blob/main/CHANGELOG.md)
-marks release boundaries. Antigravity CLI support is experimental;
-see the [Antigravity guide](https://github.com/mironmax/kg-memory/blob/main/knowledge-graph/ANTIGRAVITY.md).
+It is a plugin for your agent plus a small server on your machine that holds the memory. It is free and open source (MIT), and it stays that way: no paid tier, no account, no API key, no telemetry.
 
-## Quick Install
+This wiki tracks current `main`, including unreleased changes; the [changelog](https://github.com/mironmax/kg-memory/blob/main/CHANGELOG.md) marks release boundaries.
+
+## Quick install
 
 ```bash
-uv tool install kg-memory
-kg setup
+uv tool install kg-memory     # needs uv (https://docs.astral.sh/uv/), which also provides Python 3.10+
+kg setup                      # asks before each change, backs up what it edits
 ```
 
-`kg setup` connects Claude Code, Codex CLI, Antigravity CLI (experimental) and Claude Desktop to one local memory server. Then trust the hooks in Codex (`/hooks`) and start a new session. Details: [[Installation]].
+Then, if you use Codex, run `/hooks` and trust the knowledge-graph hooks; if you use Claude Desktop, fully quit and reopen it. Run `kg doctor` and start a new session. Linux and macOS; Windows is not supported. Details: [[Installation]].
 
-## Is This For Me?
+## Why it's worth trying
 
-- You use Claude Code or Codex regularly across sessions
-- You find yourself re-explaining the same context, patterns, or decisions
-- You want the agent to remember your preferences and project quirks over time
-- You use both harnesses and want them to share what they learn
+Without memory, every session starts from zero: the agent re-reads yesterday's files, re-derives yesterday's conclusions, and you explain your preferences again. kg-memory keeps what the agent learns and brings it back without being asked:
 
-A local Python server holds the memory. The plugin starts and manages it; you need Python 3.10+ installed.
+- **At session start**, the most important memories are already in context.
+- **When you type a prompt**, memories that match it arrive with the prompt.
+- **When the agent reads or edits a file**, what it learned about that file arrives with the tool result, usually before it changes anything.
+- **When another session writes something relevant**, yours is told, instead of writing the same lesson twice.
 
-The value depends on how well the agent captures useful knowledge rather than noise. It improves as the graph matures, and the graph tends itself.
+What makes it more than a notes file:
 
----
+- **Lessons, not logs.** Each memory is a small node: a one-line lesson (the *gist*), notes with the cases behind it, pointers into the files it concerns, and named links to related memories. The agent writes one at the moment it learns something.
+- **It stays small.** Each session sees a fixed budget of memory. What gets used, credited and connected stays on top; the rest moves to an archive that is still searchable and one read away.
+- **It tells you when it needs tidying.** Every read carries a `DEBT:` line: overlong entries, file pointers that no longer resolve, repeated incidents that should become one lesson. `/kg-maintain` cleans it up, or background upkeep does, if you switch it on.
+- **One memory for all your agents.** Claude Code, Codex, Antigravity and Claude Desktop talk to the same local server.
+- **Yours to inspect.** Plain JSON under `~/.knowledge-graph/`, versioned with git if you want history, browsable with `kg editor` ([[Visual Editor]]).
 
-## How It Works (brief)
+## A day with it
 
-A local MCP server (Python/FastAPI, port 8765) stores the knowledge graph as JSON files under `~/.knowledge-graph/`. Two levels hold the memory: **user** (cross-project wisdom) and **project** (codebase-specific). A third, **maintain**, is the maintenance agent's own craft memory. The agent reads and writes nodes and edges representing insights, patterns, and relationships.
+You don't operate the memory; the agent does. You mostly notice it in the answers.
 
-**Memory arrives at three moments, none of them asked for.**
-- *Session start:* a hook injects the top-scored nodes of both graphs before the first message: hubs first, related nodes clustered, within a character budget that keeps hook context inline (9,500 UTF-16 units in Claude Code, 9,000 bytes in Codex). The full graph is one `kg_read` away and never repeats what the preload showed.
-- *Each prompt:* the prompt is matched against the graph server-side, and relevant unseen gists ride in with it.
-- *Each file:* when the agent reads or edits a file, the nodes that name it arrive with the tool result.
+- **Start of a session.** The most useful memories are loaded before your first message. The agent reads the rest once and says *"I have recalled KG Memories"*.
+- **During work.** You ask about the deploy script, and the note about its one non-obvious flag arrives with your question. The agent opens a config file, and the memory that says "generated, edit the template instead" arrives with it.
+- **When something is learned.** The agent traces a failing test to a timezone assumption, or you say you prefer small commits. It writes that down there and then. You can also just say "remember that…".
+- **When memory is wrong or missing.** Correct the agent as you would anyway. It updates the lesson. If the memory existed but didn't surface, the agent reads it back and reports the miss, which keeps that memory from sinking again.
+- **Wrapping up.** Say you're wrapping up. That is when the agent writes down what the session learned and credits the memories that helped.
+- **Over weeks.** Memories nobody uses sink into the archive; the ones that keep helping stay visible.
 
-In the other direction, the server counts what the agent reads and fetches; when the same uncovered file or URL is re-derived across sessions, a one-time nudge suggests writing the bottom line down.
+To seed a new memory faster, `/kg-extract` maps a codebase and `/kg-scout` mines your past sessions for lessons ([[Skills Reference]]).
 
-**The memory tends itself.** Every read carries a per-graph `DEBT:` line: oversized gists, unconnected nodes, long or dated ids, touches that no longer resolve, episodes waiting to be lifted into a principle, and time since the last pass. If you switch chores on, the server pays that debt down while you work: small detached maintenance runs through Claude Code or Codex, each gated on its own subscription's limits.
+## How mature it is
 
-**Key mechanics:** an in-memory graph with atomic write-through saves for content changes, plus periodic persistence and maintenance. A fixed character budget per level (22,000): active nodes are archived when the graph exceeds it and **refilled** when room frees up. Archival scoring blends recency, connectedness and **usefulness**: explicit `kg_useful` endorsements for the nodes that actually helped. Archived nodes stay searchable and are promoted back when read. Many sessions, from either harness, share one server.
+**Solid.** kg-memory is built by one maintainer and has been in their daily use on real projects since spring 2026, across about 60 releases. Claude Code is the primary client; Codex CLI runs the same plugin against the same memory and is verified against real Codex sessions. Changes reach `main` through pull requests that run the test suite in CI. The concurrent parts (parallel writes, session forks, renames, saves) were checked with [formal models](https://github.com/mironmax/kg-memory/tree/main/formal). Saves are atomic, with a rolling backup and optional git history, and releases so far have carried existing memory forward.
 
-**Stack:** Python, FastAPI, MCP over stateless HTTP, JSON files. Storage stays local; text supplied to an agent becomes part of that agent's model context.
+**Measured, within limits.** Prompt and file recall decisions and every credit are logged locally, and a replay evaluator scores ranking changes against that record. What does not exist yet is a controlled benchmark of how much the memory improves an agent's results. The evidence so far is daily use and these logs, not a headline number.
 
----
+**Still moving.** It is pre-1.0: minor releases still retune scoring, budgets and the instructions the agent follows. Antigravity support is experimental, and Windows is not supported. Projects are told apart by their folder name, so two projects in folders with the same name share one memory, and project folders must be inside your home directory.
 
-## Scope and trade-offs
+**What it costs.** Some context: on a mature memory, the session-start preload plus one full read come to about 60,000 characters (roughly 15,000 tokens of English text). Quota only if you switch on background upkeep, which runs short headless sessions on your subscription while your limits have room to spare; that is why it is off by default. Memories the agent reads reach your model provider like any other context; the memory server sends no memory data anywhere on its own.
 
-KG stores distilled insights with typed relationships, then serves a bounded
-overview, prompt/file recall and on-demand search. Claude Code and Codex use
-one shared server. Useful memory depends on capture quality; compressed
-insights do not preserve a verbatim transcript.
+## How it works, briefly
 
-Optional maintenance spends the selected runner's quota. Archived content
-stays searchable, while orphaned content is deleted after its grace period.
-The replay harness checks retrieval decisions against logged evidence; a
-controlled with/without task-quality benchmark remains open.
+A local server (Python, port 8765) keeps the graph in memory and saves it as JSON under `~/.knowledge-graph/`. Every harness connects through `kg mcp`, a small stdio bridge that starts the server when it is down. Memory lives at two levels: **user** (what holds across projects) and **project** (one codebase). A third level, **maintain**, is the maintenance agent's own memory and never appears in sessions.
 
-See [[Design Decisions]] for the design and its limits.
+Each level has a fixed budget of 22,000 rendered characters. When a level outgrows it, the lowest-scored nodes are archived; when room frees up, the best archived ones come back. The score blends recency, connectedness and usefulness, where usefulness comes from the agent's explicit `kg_useful` endorsements of the memories that actually helped. The newest nodes, up to 30% of the budget, are never archived. Hooks deliver the preload, prompt recall and file recall; the agent writes with tools.
 
----
+See [[How It Works]] for the full picture and [[Design Decisions]] for why it is built this way and what the design trades.
 
-## Wiki Pages
+## Wiki pages
 
-| Page | What's In It |
+| Page | What's in it |
 |------|-------------|
-| [[Installation]] | Setup for Claude Code and Codex, permissions, troubleshooting |
+| [[Installation]] | Requirements, what `kg setup` changes, steps only you can take, updates, uninstall |
 | [[How It Works]] | Architecture, data flow, recall, compaction, maintenance, harnesses |
-| [[Server Management]] | Start/stop/status, logs, systemd, troubleshooting |
+| [[Server Management]] | `kg` commands, logs, the systemd service, endpoints, troubleshooting |
 | [[Knowledge Graph API]] | All MCP tools with inputs, outputs, examples |
-| [[Skills Reference]] | Core, maintain, scout, extract, ops — when and how to use |
+| [[Skills Reference]] | Core, maintain, scout, extract, ops: when and how to use them |
 | [[Visual Editor]] | Setup, features, limitations |
-| [[Data and Backup]] | File locations, crash protection, recovery, git auto-commit setup |
-| [[Configuration]] | Environment variables, chores, what's tunable |
-| [[Design Decisions]] | Why JSON, why stateless HTTP, why compress-on-entry |
+| [[Data and Backup]] | File locations, crash protection, recovery, git history |
+| [[Configuration]] | Environment variables, background upkeep settings, fixed budgets |
+| [[Design Decisions]] | Why JSON, why one server, why compress on entry, and the trade-offs |
 | [[Research]] | What the 2026 agent-memory literature says, read against this system |
 
----
+Agents can follow the same material as recipes: "run /kg-ops and fix the memory server" is a complete instruction.
