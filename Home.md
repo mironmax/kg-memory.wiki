@@ -49,7 +49,7 @@ To seed a new memory faster, `/kg-extract` maps a codebase and `/kg-scout` mines
 
 **Solid.** kg-memory is built by one maintainer and has been in their daily use on real projects since spring 2026, across about 60 releases. Claude Code is the primary client; Codex CLI runs the same plugin against the same memory and is verified against real Codex sessions. Changes reach `main` through pull requests that run the test suite in CI. The concurrent parts (parallel writes, session forks, renames, saves) were checked with [formal models](https://github.com/mironmax/kg-memory/tree/main/formal). Saves are atomic, with a rolling backup and optional git history, and releases so far have carried existing memory forward.
 
-**Measured, within limits.** Prompt and file recall decisions and every credit are logged locally, and a replay evaluator scores ranking changes against that record. What does not exist yet is a controlled benchmark of how much the memory improves an agent's results. The evidence so far is daily use and these logs, not a headline number.
+**Measured, within limits.** Prompt and file recall decisions and every credit are logged locally, and a replay evaluator scores ranking changes against that record. There is no published measurement yet of how much the memory improves an agent's results: the public evidence so far is daily use and these logs, not a headline number.
 
 **Still moving.** It is pre-1.0: minor releases still retune scoring, budgets and the instructions the agent follows. Antigravity support is experimental, and Windows is not supported. Projects are told apart by their folder name, so two projects in folders with the same name share one memory, and project folders must be inside your home directory.
 
