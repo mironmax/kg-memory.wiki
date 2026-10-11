@@ -137,7 +137,7 @@ The server makes every decision; a harness carries events in and context out.
 
 - **Claude Code and Codex CLI** run the same plugin: the same hook scripts, skills and `.claude-plugin/` manifest.
 - **Antigravity CLI** (experimental) has its own native package in the plugin, because its hooks differ. Its MCP results are cut above about 10 KB, so any reply over 3,500 bytes is queued and delivered by the next hook in chunks, and nothing a reply implies (seen state, promotion) is recorded until the last chunk is acknowledged.
-- **Claude Desktop** uses the tools through `kg mcp`. Its chat has no hooks, so memory arrives on the first `kg_read`; its Code tab runs the Claude Code hooks.
+- **Claude Desktop** uses the tools through `kg mcp`. Its Code tab runs the Claude Code hooks; Chat and Cowork run none, so memory arrives on the first `kg_read` (see [[Desktop Apps]]).
 
 What differs per harness on the server side lives in `mcp_http/harness.py` (plus the Antigravity adapter): which harness sent an event (from the hook's transcript path or the MCP client's User-Agent), the preload limit and the unit the client counts in, the size of one `kg_read` reply part, whether shell reads count as reads, whether the hook's shell directory can be trusted, and the hint a Codex session gets while the plugin's hooks are untrusted. The survey behind this split, including Cursor (not implemented), is in the repository under [`docs/harnesses/`](https://github.com/mironmax/kg-memory/tree/main/docs/harnesses).
 

@@ -29,7 +29,7 @@ What makes it more than a notes file:
 - **Lessons, not logs.** Each memory is a small node: a one-line lesson (the *gist*), notes with the cases behind it, pointers into the files it concerns, and named links to related memories. The agent writes one at the moment it learns something.
 - **It stays small.** Each session sees a fixed budget of memory. What gets used, credited and connected stays on top; the rest moves to an archive that is still searchable and one read away.
 - **It tells you when it needs tidying.** Every read carries a `DEBT:` line: overlong entries, file pointers that no longer resolve, repeated incidents that should become one lesson. `/kg-maintain` cleans it up, or background upkeep does, if you switch it on.
-- **One memory for all your agents.** Claude Code, Codex, Antigravity and Claude Desktop talk to the same local server.
+- **One memory for all your agents.** Claude Code, Codex, Antigravity and the desktop apps talk to the same local server ([[Desktop Apps]]).
 - **Yours to inspect.** Plain JSON under `~/.knowledge-graph/`, versioned with git if you want history, browsable with `kg editor` ([[Visual Editor]]).
 
 ## A day with it

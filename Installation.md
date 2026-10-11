@@ -51,7 +51,7 @@ kg doctor                            # check every piece afterwards
 ## Steps only you can take
 
 - **Codex**: run `/hooks` and trust the knowledge-graph hooks. Codex keeps a plugin's hooks off until you approve them; until then the `kg_*` tools work but nothing arrives on its own. Codex records trust per hook content, so an update that changes the hooks asks again.
-- **Claude Desktop**: fully quit and reopen it after setup. Desktop chat has no hooks, so memory arrives on the first `kg_read`; Desktop's Code tab runs the Claude Code hooks.
+- **Claude Desktop**: fully quit and reopen it after setup. Desktop chat has no hooks, so memory arrives on the first `kg_read`; Desktop's Code tab runs the Claude Code hooks. How to get the most out of each surface: [[Desktop Apps]].
 - Start a new session in each harness. Once the agent has read its memory, it says *"I have recalled KG Memories"*. The memory is empty at first; that's normal.
 
 ## Session limits and the status line (recommended)
