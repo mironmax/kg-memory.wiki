@@ -9,7 +9,7 @@ No uv yet? `curl -LsSf https://raw.githubusercontent.com/mironmax/kg-memory/main
 
 ## Requirements
 
-- **Linux or macOS.** Windows is not supported: the `kg` command relies on Unix file locking and the hooks are bash scripts.
+- **Linux or macOS.** Windows is not supported yet: the hooks are bash scripts and the server's process handling is Unix-only. Work toward it is under way; a report-only CI job tracks it.
 - **uv**, which installs `kg` into its own environment with Python 3.10 or newer.
 - **bash, curl and python3** on your system. The harness hooks run them.
 - At least one harness: Claude Code, Codex CLI, Antigravity CLI (experimental) or Claude Desktop.

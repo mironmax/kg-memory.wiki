@@ -18,7 +18,7 @@ What changes from app to app is how much happens on its own. In the terminal the
 
 ## Setting up
 
-`kg setup` connects Claude Desktop directly. The ChatGPT app shares its plugins with the Codex command-line tool, and setup installs the plugin through that tool, so have Codex CLI installed (`npm install -g @openai/codex`) before you run setup. `kg doctor` then lists both. Two steps stay with you:
+`kg setup` connects both apps when they are installed. The ChatGPT app shares its plugins with the Codex command-line tool; setup uses that tool when you have it, and otherwise the copy of Codex inside the app (checked on Linux; on macOS, install Codex CLI if `kg doctor` does not list Codex). `kg doctor` lists both. Two steps stay with you:
 
 - **Claude Desktop**: fully quit it (not just close the window) and reopen it, so it loads the memory. If you ever connect it by hand, use its config file, not the "Add custom connector" dialog: custom connectors are contacted from Anthropic's servers and can't reach a server on your machine.
 - **ChatGPT app**: the first time you start a Work session, the app asks you to review the plugin's hooks. Allow them. It can ask again after a plugin update; allow them again, or the memory loses everything that arrives on its own.
