@@ -11,12 +11,12 @@ leaves it in place.
 |------|------|-------|
 | User graph | `user.json` (+ `user.prev`) | Cross-project knowledge |
 | Project graphs | `projects/<slug>/graph.json` (+ `graph.prev`) | One graph per project |
-| Tool-event counters | `projects/<slug>/tool_events.json` | Per-file read and fetch counts that feed the capture nudges and the activity part of the DEBT score. Rebuilds from zero if lost |
+| Tool-event counters | `projects/<slug>/tool_events.json` | Per-file read and fetch counts (a fetched URL as scheme, host and path, never its query) that feed the capture nudges and the activity part of the DEBT score. Rebuilds from zero if lost |
 | Maintenance memory | `maintain.json` (+ `maintain.prev`) | The maintenance agent's own lessons. Never preloaded, rendered by a full read or searched |
 | Sessions | `sessions.json` | Session registry: what each session has seen, view times, read parts not yet delivered, Antigravity delivery queues |
 | Project renames | `aliases.json` | Old project slugs mapped to new ones after a project folder was renamed |
 | Upkeep settings and state | `chores.json`, `chore_state.json` | Your background-upkeep switch and settings; dispatch spacing and daily counts |
-| Decision logs | `recall.jsonl`, `useful.jsonl`, `chores.jsonl` (+ `.prev`) | What recall decided, endorsements and credits, every upkeep decision. Each is size-capped (8, 2 and 4 MB) and rolls over into one `.prev` file |
+| Decision logs | `recall.jsonl`, `useful.jsonl`, `chores.jsonl` (+ `.prev`) | What recall decided, endorsements and credits, every upkeep decision. Each is size-capped (8, 2 and 4 MB) and rolls over into one `.prev` file. Kept out of git (since 0.15.2) |
 | Antigravity runner | `agy-runner/` | Workspace of the Antigravity maintenance runner, if you use it |
 | Version history | `.git/` | Optional; see [Versioned History](#versioned-history-recommended-git) |
 
@@ -288,9 +288,32 @@ After this one-time setup:
   without a restart. `kg doctor` reports whether the storage is versioned.
 
 The commit stages everything in the directory that is not ignored, including
-`sessions.json` and the JSONL logs. Changes made since the last commit can be
-lost if the machine stops abruptly. Git history in the same directory is not
-an off-machine backup.
+`sessions.json`. The decision logs (`recall.jsonl`, `useful.jsonl`,
+`chores.jsonl` and their `.prev` files) stay out (since 0.15.2): the server and
+`kg commit` list them in `.git/info/exclude`, which is local to this clone, and
+untrack them once; the files stay on disk. Changes made since the last commit
+can be lost if the machine stops abruptly. Git history in the same directory is
+not an off-machine backup.
+
+### Secrets and history
+
+Whatever is committed stays in history, so since 0.15.2 three paths no longer
+carry a secret there:
+
+- the decision logs are not committed, and recall drops search terms shaped
+  like keys or hashes before searching or logging;
+- the tool-event counters keep a fetched URL without its query;
+- `kg_put_node` and `kg_put_edge` refuse a write whose text holds an API key or
+  token of a common provider, a private key or a JSON web token. The reply
+  names the field and the kind, never the value.
+
+`kg doctor` names each node or edge that holds a credential and each commit
+that added one, never the values. The first run reads the whole history
+(seconds on a long one); later runs read only new commits. To clean up:
+rewrite the node without the value, rotate the key, and purge the history if
+you want it gone. Commits made before 0.15.2 still hold what they held. If you
+sync the storage between machines through git, update every machine, or an
+older one keeps committing the logs.
 
 Git suits this data because the graphs are small, human-readable JSON:
 `git log -p user.json` shows what changed in your memory this week, and

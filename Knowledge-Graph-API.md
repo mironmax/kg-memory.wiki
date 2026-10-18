@@ -64,6 +64,8 @@ Creates or updates a node. On an existing node, fields you omit stay as they are
 
 **Refused writes (since 0.10.1).** A write built on a stale or partial view of an existing node is not applied: the node changed since this session last saw it (another session, a chore or the visual editor wrote it), or the write would replace notes or touches this session has never read in their current form. The answer starts with `NOT WRITTEN`, gives the reason and shows the node as it stands. That answer counts as a full read, so merging your change into it and calling again goes through.
 
+**Credentials refused (since 0.15.2).** A write whose gist, notes or touches hold what looks like an API key or token of a common provider, a private key or a JSON web token is not applied. The answer starts with `Not written:`, names the field and the kind, never the value, and asks for the write without it; where it helps, say where the secret is kept instead. `kg_put_edge` refuses the same in its notes. See [Secrets and history](Data-and-Backup#secrets-and-history).
+
 **Parameters:**
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
