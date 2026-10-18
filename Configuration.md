@@ -28,6 +28,7 @@ kg restart
 | `KG_ORPHAN_GRACE_DAYS` | `365` | Days an orphaned node may go unrecalled before it is permanently deleted |
 | `KG_CHORES` | unset | `1` switches background upkeep on, `0` forces it off, overriding `"enabled"` in `chores.json` |
 | `KG_BUDGET_NOTICES` | unset (on) | `0` turns budget notices off (same as `"budget_notices": false` in `chores.json`) |
+| `KG_HOOKS` | unset | `off` in a run's environment silences every plugin hook in that run (Claude Code, Codex, Antigravity): no preload, recall, capture nudges or upkeep dispatch. For scripted or headless runs that load the plugin but want no memory (since 0.16.0) |
 | `KG_LOG_LEVEL` | `INFO` | Server log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 | `CODEX_HOME` | `~/.codex` | Where Codex keeps its session logs, which the server reads for Codex quota. A custom value must be in the server's environment too |
 | `EDITOR_PORT` | `8766` | Visual editor port, read by `kg editor` |

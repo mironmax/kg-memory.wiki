@@ -38,6 +38,11 @@ The slug carries no path hash, so two project roots with the same final
 directory name share one graph. Use distinct directory names within one
 storage root.
 
+A git worktree counts as its main checkout (since 0.16.0): a session in
+`~/code/my-app-fix`, made by `git worktree add` from `my-app`, uses
+`projects/my-app/`. Submodules and worktrees of a bare repository keep their
+own folder name.
+
 Project roots must be inside your home directory. A session started in the
 home directory itself (or in a folderless Codex app chat) works with user
 memory only, unless a graph already exists for that directory.
