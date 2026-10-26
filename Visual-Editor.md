@@ -79,14 +79,17 @@ Projects come from the memory server's stored graphs and the project path each g
 
 | Section | Contents |
 |---|---|
-| Identity | ID (read-only) and status badges (level, archived, orphaned) |
+| Identity | ID (read-only), status badges (level, archived, orphaned, locked) and the **Lock** / **Unlock** button |
 | Description | The gist, the one-line summary |
 | Archival score | Total score, factor ranks and contributions, and an expandable raw calculation |
 | Notes | Detailed notes, one per entry |
 | Files & Artifacts | Touches: related file paths |
+| Fields | Tags and any other fields the storage root declares (read-only), shown only when the node has some |
 | Connections | All edges: outgoing (→) and incoming (←) |
 
 Click a peer name under **Connections** to move the selection to that node. Viewing details does not change the node.
+
+**Lock** keeps a rule you wrote as it is (since 0.17.0): agents and maintenance can no longer rewrite, delete or rename the node, though they can still read it, link to it and endorse it, and compaction keeps it active whatever its score. You can still edit a locked node here. **Unlock** gives it back to the agents. See [Nodes and Edges](How-It-Works#nodes-and-edges).
 
 ### Archival Score
 

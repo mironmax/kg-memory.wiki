@@ -71,6 +71,10 @@ The graph has two entry types.
 
 An edge endpoint can be a file path, so you don't need a node for every file. A bare id endpoint should name a node, in the same graph or (from a project graph) in the user graph: when a graph loads, edges whose bare-id endpoint matches no node are removed.
 
+**Locked nodes** (since 0.17.0) keep a rule a person wrote as it is. You lock a node in the visual editor (or with `"fields": {"locked": true}` on `POST /api/nodes`). Agents and maintenance can then still read it, link to it and endorse it, but `kg_put_node`, `kg_rename_node` and `kg_delete_node` on it are refused with a reply saying it is locked. Each refusal is kept in the graph's progress slot `rejections` (the last 50), where `kg_progress(task_id="rejections")` reads it. The render marks the node `(locked)`, so an agent sees the lock before it plans an edit. The lock guards against accidents, not against a program on your machine: REST and the editor are on localhost.
+
+**Declared fields.** A storage root can declare extra node fields in `fields.json` (see [Configuration](Configuration#declared-node-fields)). They are stored on the node as top-level keys and shown on a full read.
+
 ## Data Flow
 
 1. **Session starts.** The SessionStart hook starts the server through `kg` if needed, then preloads a compact core into context before the first message: the top-scored nodes of both levels, plus a `session_id`, within each harness's hook limit in the unit it counts (9,500 UTF-16 units in Claude Code, 9,000 bytes in Codex, 10,000 bytes in Antigravity). No tool call is needed, and a one-line message tells the user. The preload says it is a partial view. The server tracks whether the session has made the full read, `kg_read(session_id)`, which renders the rest of the graph without repeating the preloaded gists, and the per-prompt hook keeps reminding until it happens. The "I have recalled KG Memories" announcement belongs to the full read, not the preload. Without a preload (hooks off or untrusted, Desktop chat), the agent's first `kg_read(cwd)` opens the session; in Codex that read adds a hint when no Codex hook has reached the server for the project. Subagents never receive the preload; the main session puts the relevant gists or `kg_*` instructions in their prompts.
@@ -145,7 +149,7 @@ What differs per harness on the server side lives in `mcp_http/harness.py` (plus
 
 Compaction runs after every node write and on the background tick. On each run at most one of archive, refill and rebalance acts; the orphan pass can follow any of them.
 
-**Fresh tier.** The newest nodes by creation time are protected: while their render cost (each node's line plus the edge citations it brings live) fits in 30% of the level's budget, they are not scored, never archived, and first back if they were archived. A window by budget rather than days follows each project's pace. If every active node is in the fresh tier, an over-budget graph waits until newer work pushes one out.
+**Fresh tier.** The newest nodes by creation time are protected: while their render cost (each node's line plus the edge citations it brings live) fits in 30% of the level's budget, they are not scored, never archived, and first back if they were archived. A window by budget rather than days follows each project's pace. **Locked nodes** are never scored out either: compaction and rebalance leave them active, and a locked node found archived or orphaned is brought back at the start of each run. If every active node is locked or in the fresh tier, an over-budget graph waits until newer work pushes one out.
 
 **Pass 1 — Archive** (when the active graph exceeds its character budget):
 1. Score each eligible node with three percentile-ranked signals:
@@ -163,7 +167,7 @@ Archived nodes get `_archived: true`. Their edges *to active nodes* stay visible
 The reverse of archiving. While rendered characters are below 0.8 of the budget, the highest-scored archived nodes are promoted back until that ceiling is reached. After each promotion the remaining candidates are re-scored, because the promoted node's edges just became live and raise its neighbours' connectedness: pull the hub, its satellites re-rank to the top, pull them next. A candidate too large for the remaining room is skipped, so it doesn't block smaller ones behind it. Refill also runs on a run that just archived, filling the room archiving left below the ceiling in the same step; the 0.8 ceiling sits below the 1.0 archive threshold, so the two passes cannot undo each other. When the whole graph fits under the ceiling with every node active, refill brings the whole archive back at once, since promoting the last archived node also removes the archived section's header (findings F7 and F34 in [`formal/`](https://github.com/mironmax/kg-memory/blob/main/formal/FINDINGS.md), fixed in 0.15.0).
 
 **Pass 1b — Rebalance** (between the fill ceiling and the budget, on a run that neither archived nor refilled):
-The best archived node swaps with the worst active one when it scores higher by at least 0.05, at most three swaps per run, and a swap that would cross the budget is reverted. Without it, whatever was read last would stay active between the two thresholds however the ranking moved.
+The best archived node swaps with the worst active one when it scores higher by at least 0.05, at most three swaps per run, and a swap that would cross the budget is reverted. Each swap is judged again after it is made, and kept only if the promoted node still leads by the margin. An archived neighbour counts for less than an active one, so of two linked nodes the archived one can look better connected only until the swap, and judged before it alone the pair traded places on every run (finding F33, fixed in 0.17.0). Without it, whatever was read last would stay active between the two thresholds however the ranking moved.
 
 **Pass 2 — Orphan** (when archived anchors take more than 30% of the level's budget):
 1. Each archived node costs exactly its rendered id line in `kg_read` output.
@@ -197,6 +201,16 @@ The compactor measures **exact rendered characters**: it builds the same lines `
 One predicate, `core.utils.edge_is_live`, decides what counts as a live edge, and both the renderer and the estimator use it. The budgets are fixed: 22,000 rendered characters per level, and a 50,000-character target for the combined full read. The target can be exceeded: active gists are never dropped, and the fresh tier (up to 30% of a level's budget) is never archived. For a graph the compactor has not caught up with, the full read hides the lowest-scored archived anchors first, then the lowest-value edges, never active gists. Node batches (`kg_read(ids=[...])`) have no combined budget.
 
 How a reply arrives is a separate limit, per client. A `kg_read` reply longer than the client keeps whole (45,000 UTF-16 units in Claude Code, 36,000 bytes in Codex) goes out in parts cut at line ends, and `kg_read(session_id, more=true)` returns the next part. A node counts as seen, read or promoted only when the part showing it is delivered. Antigravity queues large replies through its hooks instead.
+
+## Update Channel
+
+Since 0.17.0 the memory says when it changes, through the agent:
+
+- **Release check.** Once a day the server reads PyPI's public JSON for the latest kg-memory version. The request carries nothing about you, and besides your own fetches it is the server's only outbound request. `KG_UPDATE_CHECK=0` turns it off.
+- **Update line.** When a newer release exists, or the Claude Code plugin has updated itself ahead of the server (the SessionStart hook sends its `plugin_version`), the preload opens with one line saying so, at most once a day per project. The agent tells you in a line and, on your yes, runs `kg update --check` and then `kg update`. Updating stays your decision.
+- **Upgrade notes.** A release that changes how the agent should work ships a short note written to the agent (`upgrade-notes/<version>.md` in the package). The first preload after an update carries every note since the version this memory last saw, once, in order, capped at 3,000 characters. A first install gets only the current release's note.
+
+The line and the notes count as shown when the preload is rendered, not when it is delivered: a hook reply lost to its timeout loses that day's line, or the notes. The state lives in `updates.json` in the storage root.
 
 ## Transport
 

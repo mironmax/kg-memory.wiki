@@ -66,6 +66,10 @@ Creates or updates a node. On an existing node, fields you omit stay as they are
 
 **Credentials refused (since 0.15.2).** A write whose gist, notes or touches hold what looks like an API key or token of a common provider, a private key or a JSON web token is not applied. The answer starts with `Not written:`, names the field and the kind, never the value, and asks for the write without it; where it helps, say where the secret is kept instead. `kg_put_edge` refuses the same in its notes. See [Secrets and history](Data-and-Backup#secrets-and-history).
 
+**Locked nodes refused (since 0.17.0).** A node a person locked is not rewritten: the answer says it is locked and that a person edits or unlocks it in the visual editor. `kg_rename_node` and `kg_delete_node` refuse a locked node the same way. Each refusal is recorded in the graph's `rejections` progress slot. See [Nodes and Edges](How-It-Works#nodes-and-edges).
+
+**Declared fields (since 0.17.0).** When the storage root's `fields.json` declares fields agents may write, `kg_put_node` takes a `fields` object with them (`null` removes one) and, for declared tags, a `tags` list; `kg_search` then takes a `tags` filter. Without the file neither tool has these parameters. See [Configuration](Configuration#declared-node-fields).
+
 **Parameters:**
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -233,6 +237,8 @@ kg_progress(
 kg_progress(session_id="abc12345", task_id="scout")
 ```
 
+> Task `"rejections"` holds the agent writes refused on locked nodes in that graph (the last 50, each with time, operation, node and session), since 0.17.0.
+
 > Two task ids have a system meaning. A `/kg-maintain` pass stamps task `"maintain"` when it completes, and that stamp is what resets the staleness factor of the graph's `DEBT:` line; only stamped passes count. Reading or writing task `"maintain"` or `"chore"` also flags the session as a maintenance session, so its reads and writes stop counting as use.
 
 ---
@@ -243,7 +249,7 @@ Beyond the MCP tools, the server exposes REST endpoints that power the ambient b
 
 | Endpoint | Caller | Purpose |
 |----------|--------|---------|
-| `GET /api/session_bootstrap?project_path=` | SessionStart hook (Claude Code, Codex) | Registers or recovers the session and returns the compact-core preload, sized in the client's unit (9,500 UTF-16 units in Claude Code, 9,000 bytes in Codex); also takes `claude_session_id`, `source` and `transcript_path` for resume, fork, clear and compaction |
+| `GET /api/session_bootstrap?project_path=` | SessionStart hook (Claude Code, Codex) | Registers or recovers the session and returns the compact-core preload, sized in the client's unit (9,500 UTF-16 units in Claude Code, 9,000 bytes in Codex); also takes `claude_session_id`, `source` and `transcript_path` for resume, fork, clear and compaction, and (since 0.17.0) `plugin_version`, so the preload can say when the plugin is ahead of the server |
 | `POST /api/prompt_context` | UserPromptSubmit hook | Posts the raw hook payload; returns ready-to-print hook output: the full-read reminder, prompt-matched recall (up to 4 hits), or `{}` for "fall back to the reminder pools". Budget notices and other sessions' writes ride along. A prompt is also what can dispatch a maintenance chore, when chores are on |
 | `POST /api/tool_event` | PostToolUse hook (fires for every tool) | File recall for a file the memory names; otherwise counts read and fetch targets per project and returns a capture nudge only for an uncovered target re-derived across sessions (throttled). Budget notices and other sessions' writes ride along |
 | `POST /api/antigravity/hook/{event}`, `POST /api/antigravity/ack` | Antigravity hook script | The Antigravity adapter: the same decisions mapped to its hook events (preload limit 10,000 bytes), plus delivery and acknowledgement of queued large replies |
@@ -254,9 +260,11 @@ Beyond the MCP tools, the server exposes REST endpoints that power the ambient b
 | `POST /api/nodes/rename` | Editor / operations | Safe rename using the same store operation as `kg_rename_node` |
 | `GET /api/session_state?project_path=` | Prompt hooks from before 0.9.24 | Full-read flag only, kept so an old hook still works against a newer server |
 | `POST /api/sessions/register` | Visual editor; programs that compose their own context | Opens a session. The editor sends `?project_path=`. Since 0.16.0 a JSON body takes `project_path`, `agent` (the caller's name for the session: 1-64 letters, digits, spaces, `.`, `_`, `-`) and `preloaded_ids` (nodes the caller already put in front of the model; they count as preloaded and seen, so `kg_read` and recall do not repeat them). Malformed input is refused with 400 |
-| `GET /health`, `GET /api/health` | Anything | Liveness and version |
+| `POST /api/nodes` | Visual editor, operations | Creates or updates a node with admin rights: it can rewrite a locked node, and its `fields` object sets `locked` and any declared field (`null` removes one) |
+| `GET /health` | Anything, `kg update --check` | Liveness and version, plus (since 0.17.0) what a restart would interrupt and what the release check saw: `active_sessions`, `recent_sessions` (active in the last ten minutes), `chore_running`, `unsaved_graphs`, `latest_release`, `loaded_graphs` |
+| `GET /api/health` | Anything | Liveness and version |
 
-The visual editor also uses create, update and delete endpoints for nodes, edges and progress (`/api/nodes`, `/api/edges`, `/api/progress`), not listed here.
+The visual editor also uses the node delete endpoint, create and delete endpoints for edges, and the progress endpoints (`/api/nodes/{level}/{id}`, `/api/edges`, `/api/progress`), not listed here.
 
 The contract is deliberate: hooks post their raw JSON and print whatever comes back. Every decision (matching, thresholds, throttles, wording) lives in the server, so hook scripts stay trivial and cannot break a session.
 

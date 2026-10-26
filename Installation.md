@@ -69,7 +69,17 @@ The [recommended status line](https://github.com/mironmax/kg-memory/tree/main/re
 kg update
 ```
 
-This upgrades kg, restarts the shared server on the new version and updates every installed plugin. Open sessions keep their tools: `kg mcp` waits out the restart. New skills and hooks load in a new session, and in Codex, changed hooks need trusting again in `/hooks`.
+Since 0.17.0 the memory tells you when there is something to update. Once a day the server checks PyPI for a newer release; when there is one, or when the Claude Code plugin has updated itself ahead of the server, the session-start preload carries one line saying so, at most once a day per project, and the agent offers the update. `KG_UPDATE_CHECK=0` turns the daily check off ([Configuration](Configuration)).
+
+To see whether now is a good moment, run:
+
+```bash
+kg update --check
+```
+
+It lists the versions (this kg, the server, each plugin, the latest release) and the install kind, what a restart would interrupt (other sessions active in the last ten minutes, a running maintenance chore; pending writes are saved on stop), whether the storage has git history to return to, and what to do afterwards. It ends with a verdict: safe now, or better later and why. It changes nothing.
+
+`kg update` itself upgrades kg, restarts the shared server on the new version and updates every installed plugin. Open sessions keep their tools: `kg mcp` waits out the restart. New skills and hooks load in a new session, and in Codex, changed hooks need trusting again in `/hooks`.
 
 ## Uninstall
 

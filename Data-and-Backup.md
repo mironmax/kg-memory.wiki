@@ -17,6 +17,8 @@ leaves it in place.
 | Project renames | `aliases.json` | Old project slugs mapped to new ones after a project folder was renamed |
 | Upkeep settings and state | `chores.json`, `chore_state.json` | Your background-upkeep switch and settings; dispatch spacing and daily counts |
 | Decision logs | `recall.jsonl`, `useful.jsonl`, `chores.jsonl` (+ `.prev`) | What recall decided, endorsements and credits, every upkeep decision. Each is size-capped (8, 2 and 4 MB) and rolls over into one `.prev` file. Kept out of git (since 0.15.2) |
+| Declared fields | `fields.json` | Optional, written by you: the extra node fields this storage root declares ([Configuration](Configuration#declared-node-fields)). Absent by default |
+| Release check | `updates.json` | The latest release the daily check saw, which projects got today's update line, and the last version whose upgrade notes were shown (since 0.17.0). Safe to lose: the next check rebuilds it, and the current release's upgrade note, if it has one, shows once more |
 | Antigravity runner | `agy-runner/` | Workspace of the Antigravity maintenance runner, if you use it |
 | Version history | `.git/` | Optional; see [Versioned History](#versioned-history-recommended-git) |
 

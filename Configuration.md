@@ -29,6 +29,7 @@ kg restart
 | `KG_CHORES` | unset | `1` switches background upkeep on, `0` forces it off, overriding `"enabled"` in `chores.json` |
 | `KG_BUDGET_NOTICES` | unset (on) | `0` turns budget notices off (same as `"budget_notices": false` in `chores.json`) |
 | `KG_HOOKS` | unset | `off` in a run's environment silences every plugin hook in that run (Claude Code, Codex, Antigravity): no preload, recall, capture nudges or upkeep dispatch. For scripted or headless runs that load the plugin but want no memory (since 0.16.0) |
+| `KG_UPDATE_CHECK` | unset (on) | `0` turns off the daily release check: once a day the server reads PyPI's public JSON for the latest kg-memory version, the request carrying nothing about you. With it off, the preload's update line still names a plugin ahead of its server (since 0.17.0) |
 | `KG_LOG_LEVEL` | `INFO` | Server log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 | `CODEX_HOME` | `~/.codex` | Where Codex keeps its session logs, which the server reads for Codex quota. A custom value must be in the server's environment too |
 | `EDITOR_PORT` | `8766` | Visual editor port, read by `kg editor` |
@@ -104,6 +105,25 @@ There are two tiers. A **chore** fixes one kind of debt on one or two nodes (a c
 A configured `claude_bin`, `codex_bin` or `antigravity_bin` pins its runner, even if the path is wrong: that shows up as "binary missing" instead of silently spending another subscription's quota.
 
 Chores need a fresh quota reading from their runner. For Claude Code that is the status-line gauge `kg setup` installs ([[Installation#session-limits-and-the-status-line-recommended]]); Codex and Antigravity readings come from their own session logs and `/usage`. The `kg-ops` skill has the full detail on runners, permissions and safety rules.
+
+## Declared node fields
+
+A storage root can declare extra node fields in a `fields.json` at its top level (since 0.17.0). It is meant for a module that runs its own memory instance on its own storage root. A root without the file has no extra fields, and its tools take no extra parameters.
+
+```json
+{
+  "tags":      {"agent": true},
+  "kind":      {"type": "enum", "values": ["fact", "decision"], "agent": true},
+  "util":      {"type": "number"},
+  "review_at": {"type": "number", "min": 0, "agent": true}
+}
+```
+
+- **Types:** `enum` (`values`), `number` (`min`, `max`), `bool`, `string` (`max` length, 500 by default) and `tags` (up to 32 per node, each `kind` or `kind:name`, such as `general` or `area:marketing`). A field named `tags` is of type `tags`.
+- **Names** are lowercase snake_case, up to 32 characters. A node's own keys (`id`, `gist`, `notes`, `touches`) and `locked` are reserved.
+- **Who writes it:** `"agent": true` lets agents write the field. `kg_put_node` then takes a `fields` object (and `tags` for declared tags), and declared tags also add a `tags` filter to `kg_search`. A field without it is written only through `POST /api/nodes` and the visual editor.
+- **Stored on the node** as a top-level key, shown on a full node read and in the editor. A `null` value removes it.
+- **Reloads** when the file changes. A file that does not parse loads no fields, and a write that names one says why.
 
 ## Visual editor
 
